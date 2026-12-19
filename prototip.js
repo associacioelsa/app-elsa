@@ -16,7 +16,7 @@
     'ISABEL MARTÍ', 'XAVIER CODINA', 'GLÒRIA FORNS', 'SALVADOR PLA', 'MARGARIDA COLL', 'VICENÇ GIRALT',
     'LOURDES SABATER', 'ALBERT OLIVA', 'ROSER BALLESTER', 'MANEL ESTEVE', 'EULÀLIA NADAL', 'BLAI ARNAU',
     'FINA CAMPS', 'TOMÀS GASULL'];
-  var NOMS_LLARGS = ['MARIA DEL CARME FONTANILLES', 'JOSEP MARIA CASTELLVÍ-PUIGDEMASA', 'MARIA DELS ÀNGELS BARCELONETA',
+  var NOMS_LLARGS = ['JOSEP MARIA CASTELLVÍ-PUIGDEMASA', 'MARIA DELS ÀNGELS BARCELONETA',
     'FRANCESC XAVIER VILADECAVALLS'];
   var CENTRES = ['LES ROSES', 'EL ROURE', 'SANT NARCÍS', 'LA MIMOSA'];
   var MOTIUS = ['Visita mèdica', 'S\'ha dormit', 'Assumptes personals', 'No ha volgut', 'No ho sabem', 'Altres'];
@@ -56,11 +56,21 @@
     var extres = persones.slice(nMati + nVenenMigdia, nMati + nVenenMigdia + Math.max(0, nTarda - tarda.length));
     tarda = tarda.concat(extres);
     var surten = mati.concat(venenMigdia, extres);
+    // Sempre hi ha aquest nom llarg, el primer del matí i de la tarda, per provar com hi cap tot.
+    var llarga = mati[nTornenMigdia];
+    llarga.nom = 'MARIA DEL CARMEN FONTANILLES';
+    // Botons de mapa i telèfon: adreça d'un lloc públic i telèfons inventats (al prototip no es truca mai).
+    surten.forEach(function (p, k) {
+      p.adreca = 'Plaça del Vi 1, Girona';
+      p.telefons = p === llarga ? [{ qui: 'Cuidadora', tel: '000' }, { qui: 'Casa', tel: '000' }]
+        : [[{ qui: 'Filla', tel: '000' }], [{ qui: 'Casa', tel: '000' }, { qui: 'Fill', tel: '000' }], []][k % 3];
+    });
+    function primer(llista) { return [llarga].concat(remena(llista.filter(function (p) { return p !== llarga; }))); }
     // Sempre hi ha d'haver algun NOU i alguna CADIRA (de vegades més d'un).
     remena(surten).slice(0, entre(1, 2)).forEach(function (p) { p.nou = true; });
     remena(surten).slice(0, entre(2, 4)).forEach(function (p) { p.cadira = true; });
     // Un o dos aniversaris.
-    var anys = remena(surten).slice(0, entre(1, 2));
+    var anys = remena(surten.filter(function (p) { return p !== llarga; })).slice(0, entre(1, 2));
     anys.forEach(function (p) { p.aniversari = true; });
     // De tant en tant (1 de cada 3), el cas difícil: nom llarg + NOU + CADIRA + 🎂.
     if (atzar(1 / 3)) {
@@ -74,14 +84,14 @@
       llista.forEach(function (p, k) {
         if (k && k % 5 === 0) { ruta.push({ bloc: nomBloc, hora: hh(h), tipus: 'Centre', nom: CENTRES[(k / 5) % CENTRES.length], faltes: [] }); h += 10; }
         ruta.push({ bloc: nomBloc, hora: hh(h), tipus: 'Usuari', soci: p.soci, nom: p.nom, centre: p.centre, trajecte: trajecte,
-          faltes: [], futures: [], nou: p.nou, cadira: p.cadira, aniversari: p.aniversari });
+          faltes: [], futures: [], nou: p.nou, cadira: p.cadira, aniversari: p.aniversari, adreca: p.adreca, telefons: p.telefons });
         h += 8;
       });
       ruta.push({ bloc: nomBloc, hora: hh(h), tipus: 'Centre', nom: CENTRES[entre(0, CENTRES.length - 1)], faltes: [] });
     }
-    bloc('MATÍ', 7 * 60 + 40, remena(mati), 'Anada');
+    bloc('MATÍ', 7 * 60 + 40, primer(mati), 'Anada');
     bloc('MIGDIA', 12 * 60 + 45, tornenMigdia.concat(venenMigdia).map(function (p) { return p; }), null);
-    bloc('TARDA', 16 * 60 + 40, remena(tarda), 'Tornada');
+    bloc('TARDA', 16 * 60 + 40, primer(tarda), 'Tornada');
     // Al migdia, els del matí tornen i els de la tarda van.
     ruta.forEach(function (r) { if (r.bloc === 'MIGDIA' && r.tipus === 'Usuari') r.trajecte = tornenMigdia.some(function (p) { return p.soci === r.soci; }) ? 'Tornada' : 'Anada'; });
     return ruta;
@@ -118,6 +128,7 @@
       recents: S.fetsAnt.length ? [{ data: S.anterior, fets: S.fetsAnt }] : [],
       ajustables: S.ajustables.slice() };
     // Com a l'app de veritat: la ruta no es veu fins que s'ha començat la jornada.
+    if (!S.fets.length) { r.rutaPrevia = JSON.parse(JSON.stringify(S.ruta)); r.previaFins = '07:45'; }
     r.ruta = S.fets.length ? JSON.parse(JSON.stringify(S.ruta)) : [];
     return r;
   }

@@ -16,7 +16,7 @@
   var LINIA_INICI = 7 * 60 + 30, LINIA_FI = 19 * 60 + 30;   // línia del dia: de 7:30 a 19:30
 
   var E = null;              // estat confirmat per Google
-  var vista = { data: '', conductor: '', bloc: '' };
+  var vista = { data: '', conductor: '', bloc: '', pagina: '', previa: false };
   var enviant = false;       // hi ha un fitxatge viatjant cap a Google
   var rellotge = null, darreraCarrega = 0;
   var app = document.getElementById('app');
@@ -161,8 +161,9 @@
     if (rellotge) { clearInterval(rellotge); rellotge = null; }
     app.innerHTML = '';
     if (!E) return;
-    if (E.qui.rol === 'Oficina') return pintaOficina();
+    if (E.qui.rol === 'Oficina') return vista.pagina === 'fitxatges' ? pintaFitxatgesOficina() : pintaOficina();
     if (!E.jornada.fets.length) return pintaInici();
+    vista.previa = false;
     pintaJornada();
   }
 
@@ -246,14 +247,31 @@
     app.appendChild(w);
   }
 
+  // La ruta es pot mirar abans de fitxar fins a les 7:45 (al banc de proves, sempre, per poder-ho veure).
+  function potMirar() {
+    return !!(E.rutaPrevia && E.rutaPrevia.length) && (!!PROTOTIP || (E.avui === avuiMobil() && araMin() < minuts(E.previaFins)));
+  }
+
   function pintaInici() {
     var w = el('div', 'inici');
-    var c = capcalera(nomBonic(E.qui.nom), diaSetmana(E.data));
+    var c = capcalera((araMin() < 14 * 60 ? 'Bon dia, ' : 'Bona tarda, ') + nomBonic(E.qui.nom), diaSetmana(E.data));
     c.appendChild(el('div', 'temps', '0h 00m'));
     var b = boto('boto-comenca', comenca);
     b.appendChild(el('span', 'ic-tri')); b.appendChild(el('span', null, 'Comença la jornada'));
     c.appendChild(b);
-    w.appendChild(c); w.appendChild(escena());
+    var mirar = potMirar();
+    if (!mirar) vista.previa = false;
+    if (mirar) {
+      c.appendChild(boto('boto-previa', function () { vista.previa = !vista.previa; vista.bloc = ''; pinta(); window.scrollTo(0, 0); },
+        vista.previa ? 'Amaga la ruta' : 'Mira la ruta d\'avui'));
+      c.appendChild(el('div', 'nota-previa', 'Consulta opcional, fins a les ' + E.previaFins.replace(/^0/, '')));
+      // A les 7:45 la ruta s'amaga sola, encara que l'app es quedi oberta.
+      rellotge = setInterval(function () {
+        if (potMirar() || ocupat || document.getElementById('dialeg').classList.contains('obert')) return;
+        pinta();
+      }, 15000);
+    }
+    w.appendChild(c); w.appendChild(vista.previa ? fullRuta(E.rutaPrevia, true) : escena());
     app.appendChild(w);
   }
 
@@ -341,16 +359,23 @@
   // Menú lateral (s'obre amb el botó ☰). De moment només avisa que hi haurà la Zona del treballador.
   function obreMenu() {
     var m = document.getElementById('menu');
-    if (!m) {
-      m = el('div', 'menu'); m.id = 'menu';
-      var cortina = el('div', 'menu-fons'); cortina.addEventListener('click', tancaMenu);
-      var caixa = el('div', 'menu-caixa');
-      caixa.appendChild(el('div', 'menu-titol', 'Associació Elsa'));
-      if (E && E.qui.rol === 'Conductor') caixa.appendChild(boto('menu-opcio', function () { tancaMenu(); obreMeusFitxatges(); }, 'Els meus fitxatges'));
+    if (m) m.remove();   // es refà cada vegada: el número de jornades obertes canvia
+    m = el('div', 'menu'); m.id = 'menu';
+    var cortina = el('div', 'menu-fons'); cortina.addEventListener('click', tancaMenu);
+    var caixa = el('div', 'menu-caixa');
+    caixa.appendChild(el('div', 'menu-titol', 'Associació Elsa'));
+    if (E && E.qui.rol === 'Oficina') {
+      var vesA = function (pagina) { return function () { tancaMenu(); vista.pagina = pagina; pinta(); window.scrollTo(0, 0); }; };
+      caixa.appendChild(boto('menu-opcio', vesA(''), 'Rutes'));
+      var bf = boto('menu-opcio', vesA('fitxatges'), 'Fitxatges');
+      if (E.incompletes.length) bf.appendChild(el('span', 'compta', E.incompletes.length));
+      caixa.appendChild(bf);
+    } else {
+      if (E) caixa.appendChild(boto('menu-opcio', function () { tancaMenu(); obreMeusFitxatges(); }, 'Els meus fitxatges'));
       caixa.appendChild(el('div', 'menu-buit', 'Aviat hi trobaràs la Zona del treballador.'));
-      m.appendChild(cortina); m.appendChild(caixa);
-      document.body.appendChild(m);
     }
+    m.appendChild(cortina); m.appendChild(caixa);
+    document.body.appendChild(m);
     requestAnimationFrame(function () { m.classList.add('obert'); });
   }
   // Els fitxatges d'avui i dels últims dies, amb "Canvia l'hora" (queda constància del canvi i del comentari).
@@ -407,16 +432,18 @@
     return BLOCS.filter(function (x) { return compte[x]; })[0] || b;
   }
 
-  function fullRuta() {
+  // ruta: la del dia (E.ruta) o la de consulta d'abans de fitxar. nomesMirar: tocar una persona no fa res.
+  function fullRuta(ruta, nomesMirar) {
+    ruta = ruta || E.ruta;
     var f = el('div', 'full');
-    if (!E.ruta.length && enviant) {   // just després de començar: la ruta arriba amb la resposta de Google
+    if (!ruta.length && enviant) {   // just després de començar: la ruta arriba amb la resposta de Google
       for (var i = 0; i < 6; i++) { var s = el('div', 'sk'); s.style.cssText = 'height:52px;margin:12px 20px;background-color:#e2e2ea'; f.appendChild(s); }
       return f;
     }
-    if (!E.ruta.length) { f.appendChild(el('div', 'buit', 'No hi ha cap ruta publicada per a aquest dia. Avisa l\'oficina.')); return f; }
+    if (!ruta.length) { f.appendChild(el('div', 'buit', 'No hi ha cap ruta publicada per a aquest dia. Avisa l\'oficina.')); return f; }
     var compte = {};
     BLOCS.forEach(function (b) { compte[b] = 0; });
-    E.ruta.forEach(function (p) { if (p.tipus !== 'Centre' && compte[p.bloc] != null) compte[p.bloc]++; });
+    ruta.forEach(function (p) { if (p.tipus !== 'Centre' && compte[p.bloc] != null) compte[p.bloc]++; });
     if (!vista.bloc || vista.dataBloc !== E.data) { vista.bloc = blocPerDefecte(compte); vista.dataBloc = E.data; }
     var pt = el('div', 'pestanyes');
     BLOCS.forEach(function (b) {
@@ -427,7 +454,7 @@
     });
     f.appendChild(pt);
     var llista = el('div');
-    E.ruta.filter(function (p) { return p.bloc === vista.bloc; }).forEach(function (p) { llista.appendChild(filaParada(p)); });
+    ruta.filter(function (p) { return p.bloc === vista.bloc; }).forEach(function (p) { llista.appendChild(filaParada(p, nomesMirar)); });
     if (!llista.children.length) llista.appendChild(el('div', 'buit', 'Cap parada en aquest tram.'));
     f.appendChild(llista);
     setTimeout(ajustaNoms, 0);
@@ -439,7 +466,7 @@
     return p.faltes.filter(function (x) { return !p.trajecte || x.trajecte === 'Tot el dia' || x.trajecte === p.trajecte; });
   }
 
-  function filaParada(p) {
+  function filaParada(p, nomesMirar) {
     if (p.tipus === 'Centre') {
       var c = el('div', 'p centre');
       c.appendChild(el('div', 'h', p.hora));
@@ -461,7 +488,7 @@
     if (p.cadira) et.appendChild(el('span', 'etiq cadira', 'CADIRA'));
     if (p.aniversari) et.appendChild(el('span', 'etiq pastis', '🎂'));
     if (et.children.length) d.appendChild(et);
-    d.addEventListener('click', function () { obrePanell(p); });
+    if (!nomesMirar) d.addEventListener('click', function () { obrePanell(p); });
     return d;
   }
 
@@ -530,9 +557,12 @@
 
   // ───────── Panell d'una persona: marcar o anul·lar una falta ─────────
   function obrePanell(p) {
-    var pa = document.getElementById('panell'); pa.innerHTML = '';
-    pa.appendChild(el('h3', null, p.nom));
+    var pa = document.getElementById('panell'); pa.innerHTML = ''; pa.scrollTop = 0;
+    var titol = el('h3', 'nom-panell', p.nom);
+    pa.appendChild(titol);
     pa.appendChild(el('div', 'sub', [p.centre, NOMS_BLOC[p.bloc], p.trajecte].filter(Boolean).join(' • ')));
+    var accions = botonsContacte(p);
+    if (accions) pa.appendChild(accions);
     p.faltes.forEach(function (f) {
       var c = el('div', 'falta-ja', textFaltaLlarg(f));
       c.appendChild(el('small', null, 'Motiu: ' + f.motiu + (f.marcatPer ? ' · Marcat per ' + nomBonic(f.marcatPer) : '')));
@@ -571,8 +601,38 @@
       }, 'Anul·la la del ' + curta(f.dia)));
     });
     formulari(pa, p);
-    pa.appendChild(boto('gran gris', tanca, 'Tanca'));
     document.getElementById('capa').classList.add('oberta');
+    // El nom, sempre en una sola línia.
+    for (var mida = 22; titol.scrollWidth > titol.clientWidth && mida > 14; ) { mida -= 0.5; titol.style.fontSize = mida + 'px'; }
+  }
+
+  // Botons "Mapa" i telèfons (sense escriure l'adreça ni el número). Només surten si la parada porta aquestes dades:
+  // de moment, només al banc de proves. A l'app de veritat no n'arriba cap fins que protecció de dades ho validi.
+  function icona(d) {
+    var t = document.createElement('template');
+    t.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="' + d + '"/></svg>';
+    return t.content.firstChild;
+  }
+  var IC_MAPA = 'M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.800 7-13a7 7 0 0 0-7-7zm0 9.500a2.500 2.500 0 1 1 0-5 2.500 2.500 0 0 1 0 5z';
+  var IC_TEL = 'M6.600 10.800a15.100 15.100 0 0 0 6.600 6.600l2.200-2.200a1 1 0 0 1 1-.250 11.400 11.400 0 0 0 3.600.570 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1 11.400 11.400 0 0 0 .570 3.600 1 1 0 0 1-.250 1z';
+  function botonsContacte(p) {
+    if (!p.adreca && !(p.telefons || []).length) return null;
+    var g = el('div', 'contacte');
+    function enllac(href, ic, text, descripcio) {
+      var a = el('a'); a.href = href; a.setAttribute('aria-label', descripcio);
+      a.appendChild(icona(ic)); a.appendChild(el('span', null, text));
+      g.appendChild(a);
+      return a;
+    }
+    if (p.adreca) {
+      var m = enllac('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.adreca), IC_MAPA, 'Mapa', 'Obre Google Maps');
+      m.target = '_blank'; m.rel = 'noopener noreferrer';
+    }
+    (p.telefons || []).slice(0, 2).forEach(function (t) {
+      var a = enllac('tel:' + t.tel, IC_TEL, t.qui, 'Truca: ' + t.qui);
+      if (PROTOTIP) a.addEventListener('click', function (e) { e.preventDefault(); mostraAvis('Prototip: aquí trucaria a «' + t.qui + '».'); });
+    });
+    return g;
   }
 
   function textFaltaLlarg(f) {
@@ -639,7 +699,10 @@
     pa.appendChild(proximCaixa);
     pa.appendChild(dataCaixa);
 
-    pa.appendChild(boto('gran blau', function () {
+    var peu = el('div', 'peu');   // Tanca i Desa, de costat: així tot hi cap sense baixar
+    peu.appendChild(boto('gran gris', tanca, 'Tanca'));
+    pa.appendChild(peu);
+    peu.appendChild(boto('gran blau', function () {
       if (!tria.motiu) return mostraAvis('Tria un motiu.');
       if (tria.motiu === E.motiuAmbText && !altres.value.trim()) return mostraAvis('Escriu breument el motiu.');
       if (tria.quan === 'proxim' && !(proxim.value > E.data)) return mostraAvis('Tria un dia posterior.');
@@ -678,8 +741,8 @@
   document.getElementById('capa').addEventListener('click', function (e) { if (e.target.id === 'capa') tanca(); });
 
   // ───────── Oficina ─────────
-  function pintaOficina() {
-    var c = capcalera('Oficina', diaSetmana(E.avui));
+  // Les dues caselles de dalt: dia i conductor.
+  function triaDiaConductor() {
     var t = el('div', 'tria');
     var sd = el('select');
     var dates = E.dates.slice(); if (dates.indexOf(E.data) < 0) dates.push(E.data);
@@ -690,7 +753,12 @@
     sc.value = E.conductor;
     sd.onchange = sc.onchange = function () { vista.data = sd.value; vista.conductor = sc.value; vista.bloc = ''; carrega(); };
     t.appendChild(sd); t.appendChild(sc);
-    c.appendChild(t);
+    return t;
+  }
+
+  function pintaOficina() {
+    var c = capcalera('Oficina', diaSetmana(E.avui));
+    c.appendChild(triaDiaConductor());
     app.appendChild(c);
 
     var fa = el('div', 'bloc-of');
@@ -701,6 +769,20 @@
     });
     app.appendChild(fa);
 
+    app.appendChild(fullRuta());
+  }
+
+  // Menú ☰ → Fitxatges: corregir hores i revisar les jornades obertes (dies amb ruta sense fitxar o sense acabar).
+  function pintaFitxatgesOficina() {
+    var c = capcalera('Fitxatges', '');
+    c.appendChild(triaDiaConductor());
+    app.appendChild(c);
+    if (!E.jornadaVista.length) {
+      var cap = el('div', 'bloc-of');
+      cap.appendChild(el('h4', null, 'Fitxatges de ' + nomBonic(E.conductor) + ' · ' + curta(E.data)));
+      cap.appendChild(el('div', 'lin', 'Cap fitxatge aquest dia.'));
+      app.appendChild(cap);
+    }
     if (E.jornadaVista.length) {
       var jv = el('div', 'bloc-of');
       jv.appendChild(el('h4', null, 'Fitxatges de ' + nomBonic(E.conductor) + ' · ' + curta(E.data)));
@@ -730,7 +812,13 @@
       app.appendChild(b);
     });
 
-    app.appendChild(fullRuta());
+    if (!E.incompletes.length) {
+      var be = el('div', 'bloc-of');
+      be.appendChild(el('h4', null, 'Jornades obertes'));
+      be.appendChild(el('div', 'lin', 'Cap jornada per revisar.'));
+      app.appendChild(be);
+    }
+    app.appendChild(boto('gran gris torna', function () { vista.pagina = ''; pinta(); window.scrollTo(0, 0); }, 'Torna a les rutes'));
   }
 
   function corregeix(f) {
