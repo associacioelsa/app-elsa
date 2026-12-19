@@ -190,6 +190,9 @@ input.camp[type=date]::-webkit-date-and-time-value { text-align: left; }
 .avis.vist { display: block; }
 
 /* ───────── Oficina ───────── */
+.temps-of { margin: 8px 0 14px; gap: 12px; }
+.temps-of .temps { font-size: 32px; }
+.ic-desfes { font-size: 24px; font-weight: 700; line-height: 1; }
 .tria { display: flex; gap: 10px; margin-top: 4px; }
 .tria select { flex: 1; font-size: 16px; font-family: inherit; padding: 10px; border-radius: 10px; border: 0; background: rgba(255,255,255,.12); color: #fff; }
 .tria option { color: #000; }

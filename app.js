@@ -90,9 +90,13 @@
     });
   }
 
+  // Dia i conductor triats (oficina). Si canvien mentre arriba una resposta, aquella resposta ja no val.
+  function triat() { return vista.data + '|' + vista.conductor; }
+
   function carrega(primer) {
     if (primer) pintaCarregant();
-    return api('estat').then(function (r) { var y = window.scrollY; E = r.estat; darreraCarrega = Date.now(); pinta(); if (!primer) window.scrollTo(0, y); }, function (e) {
+    var demanat = triat();
+    return api('estat').then(function (r) { if (demanat !== triat()) return; var y = window.scrollY; E = r.estat; darreraCarrega = Date.now(); pinta(); if (!primer) window.scrollTo(0, y); }, function (e) {
       if (/Enllaç no vàlid/.test(e.message)) return pintaSenseClau(true);
       if (primer || !E) { pintaError(e.message); } else mostraAvis('No s\'ha pogut actualitzar. ' + e.message + '.');
     });
@@ -104,12 +108,12 @@
   function fes(nom, args, abans) {
     if (ocupat) { mostraAvis('Espera un moment: s\'està desant l\'anterior.'); return Promise.reject(new Error('ocupat')); }
     ocupat = true;
-    var confirmat = copia(E);
+    var confirmat = copia(E), demanat = triat();
     if (abans) { abans(); pinta(); }
     return api(nom, args).then(function (r) {
       ocupat = false;
       var res = r.resultat;
-      if (res.estat) { E = res.estat; darreraCarrega = Date.now(); pinta(); } else carrega();
+      if (res.estat && demanat === triat()) { E = res.estat; darreraCarrega = Date.now(); pinta(); } else carrega();
       return res.res;
     }, function (e) {
       ocupat = false;
@@ -365,7 +369,7 @@
     var caixa = el('div', 'menu-caixa');
     caixa.appendChild(el('div', 'menu-titol', 'Associació Elsa'));
     if (E && E.qui.rol === 'Oficina') {
-      var vesA = function (pagina) { return function () { tancaMenu(); vista.pagina = pagina; pinta(); window.scrollTo(0, 0); }; };
+      var vesA = function (pagina) { return function () { tancaMenu(); vesAOficina(pagina); }; };
       caixa.appendChild(boto('menu-opcio', vesA(''), 'Rutes'));
       var bf = boto('menu-opcio', vesA('fitxatges'), 'Fitxatges');
       if (E.incompletes.length) bf.appendChild(el('span', 'compta', E.incompletes.length));
@@ -606,8 +610,8 @@
     for (var mida = 22; titol.scrollWidth > titol.clientWidth && mida > 14; ) { mida -= 0.5; titol.style.fontSize = mida + 'px'; }
   }
 
-  // Botons "Mapa" i telèfons (sense escriure l'adreça ni el número). Només surten si la parada porta aquestes dades:
-  // de moment, només al banc de proves. A l'app de veritat no n'arriba cap fins que protecció de dades ho validi.
+  // Botons "Mapa" i telèfons (sense escriure l'adreça ni el número). Només surten si la parada porta aquestes dades
+  // (vistiplau de protecció de dades confirmat per l'Albert, 19/12/2026).
   function icona(d) {
     var t = document.createElement('template');
     t.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="' + d + '"/></svg>';
@@ -741,23 +745,53 @@
   document.getElementById('capa').addEventListener('click', function (e) { if (e.target.id === 'capa') tanca(); });
 
   // ───────── Oficina ─────────
-  // Les dues caselles de dalt: dia i conductor.
-  function triaDiaConductor() {
+  // Les dues caselles de dalt: dia i conductor. A Fitxatges hi ha tots els dies de l'últim mes i també l'Albert.
+  function triaDiaConductor(fitxatges) {
     var t = el('div', 'tria');
     var sd = el('select');
-    var dates = E.dates.slice(); if (dates.indexOf(E.data) < 0) dates.push(E.data);
+    var dates = E.dates.slice();
+    if (fitxatges) { dates = []; for (var n = 30; n >= 0; n--) dates.push(isoMes(E.avui, -n));
+      dates = dates.filter(function (d) { return d >= (E.fitxatgesDesDel || ''); }); }
+    if (dates.indexOf(E.data) < 0) dates.push(E.data);
     dates.sort().forEach(function (d) { var o = el('option', null, diaSetmana(d)); o.value = d; sd.appendChild(o); });
     sd.value = E.data;
     var sc = el('select');
-    E.conductors.forEach(function (x) { var o = el('option', null, nomBonic(x)); o.value = x; sc.appendChild(o); });
+    (fitxatges && E.treballadors || E.conductors).forEach(function (x) { var o = el('option', null, nomBonic(x)); o.value = x; sc.appendChild(o); });
     sc.value = E.conductor;
     sd.onchange = sc.onchange = function () { vista.data = sd.value; vista.conductor = sc.value; vista.bloc = ''; carrega(); };
     t.appendChild(sd); t.appendChild(sc);
     return t;
   }
 
+  // El fitxatge de l'Albert: només el temps i els botons (play / pausa / stop / desfés), sense cap text ni línia del dia.
+  function filaFitxatgeOficina() {
+    var j = calculaJornada(E.jornada.fets);
+    var f = el('div', 'temps-fila temps-of');
+    var temps = el('div', 'temps', durada(j.minuts));
+    f.appendChild(temps);
+    if (E.jornada.fets.length) f.appendChild(el('div', 'punt' + (j.enPausa ? ' pausa' : j.acabada ? ' parat' : '')));
+    function b(cls, icona, nom, fn) {
+      var x = boto('bq' + cls, fn); x.setAttribute('aria-label', nom); x.disabled = enviant;
+      x.appendChild(typeof icona === 'string' ? el('span', icona) : icona); f.appendChild(x);
+      return x;
+    }
+    var ultim = E.jornada.fets[E.jornada.fets.length - 1];
+    if (ultim && ultim.potDesfer) b('', el('span', 'ic-desfes', '↶'), 'Desfés ' + ultim.tipus, function () {
+      pregunta('Vols desfer «' + ultim.tipus + ' ' + ultim.hora + '»?', 'Desfés', 'No').then(function (si) {
+        if (si) fes('desfesFitxatge', []).catch(function () { /* ja avisat */ });
+      });
+    });
+    if (j.possibles.indexOf('Entrada') >= 0) b(' clar', 'ic-play', 'Comença la jornada', comenca);
+    if (j.possibles.indexOf('Fi pausa') >= 0) b(' clar', 'ic-play', 'Torna de la pausa', function () { fitxa('Fi pausa'); });
+    if (j.possibles.indexOf('Inici pausa') >= 0) b('', 'ic-pausa', 'Pausa', function () { fitxa('Inici pausa'); });
+    if (j.possibles.indexOf('Sortida') >= 0) b('', 'ic-stop', 'Acaba la jornada', function () { acaba(calculaJornada(E.jornada.fets)); });
+    if (j.treballant) rellotge = setInterval(function () { temps.textContent = durada(calculaJornada(E.jornada.fets).minuts); }, 15000);
+    return f;
+  }
+
   function pintaOficina() {
     var c = capcalera('Oficina', diaSetmana(E.avui));
+    if (E.jornada) c.appendChild(filaFitxatgeOficina());
     c.appendChild(triaDiaConductor());
     app.appendChild(c);
 
@@ -775,17 +809,29 @@
   // Menú ☰ → Fitxatges: corregir hores i revisar les jornades obertes (dies amb ruta sense fitxar o sense acabar).
   function pintaFitxatgesOficina() {
     var c = capcalera('Fitxatges', '');
-    c.appendChild(triaDiaConductor());
+    c.appendChild(triaDiaConductor(true));
     app.appendChild(c);
     if (!E.jornadaVista.length) {
       var cap = el('div', 'bloc-of');
-      cap.appendChild(el('h4', null, 'Fitxatges de ' + nomBonic(E.conductor) + ' · ' + curta(E.data)));
+      cap.appendChild(el('h4', null, 'Fitxatges · ' + nomBonic(E.conductor) + ' · ' + curta(E.data)));
       cap.appendChild(el('div', 'lin', 'Cap fitxatge aquest dia.'));
+      // Un dia que l'Albert es va oblidar de fitxar del tot: hi posa l'entrada i la sortida.
+      if (E.conductor === E.qui.nom && E.data < E.avui) {
+        var hi = {};
+        ['Entrada', 'Sortida'].forEach(function (tipus) {
+          var l = el('div', 'lin', tipus + ' ');
+          hi[tipus] = el('input'); hi[tipus].type = 'time'; l.appendChild(hi[tipus]); cap.appendChild(l);
+        });
+        cap.appendChild(boto('petit blau', function () {
+          if (!hi.Entrada.value || !hi.Sortida.value) return mostraAvis('Posa les dues hores.');
+          fes('completaJornada', [E.conductor, E.data, { 'Entrada': hi.Entrada.value, 'Sortida': hi.Sortida.value }]).catch(function () {});
+        }, 'Afegeix la jornada'));
+      }
       app.appendChild(cap);
     }
     if (E.jornadaVista.length) {
       var jv = el('div', 'bloc-of');
-      jv.appendChild(el('h4', null, 'Fitxatges de ' + nomBonic(E.conductor) + ' · ' + curta(E.data)));
+      jv.appendChild(el('h4', null, 'Fitxatges · ' + nomBonic(E.conductor) + ' · ' + curta(E.data)));
       E.jornadaVista.forEach(function (f) {
         var l = el('div', 'lin', f.tipus + ' ' + f.hora + ' ');
         l.appendChild(boto('petit', function () { corregeix(f); }, 'Corregeix'));
@@ -818,7 +864,19 @@
       be.appendChild(el('div', 'lin', 'Cap jornada per revisar.'));
       app.appendChild(be);
     }
-    app.appendChild(boto('gran gris torna', function () { vista.pagina = ''; pinta(); window.scrollTo(0, 0); }, 'Torna a les rutes'));
+    app.appendChild(boto('gran gris torna', function () { vesAOficina(''); }, 'Torna a les rutes'));
+  }
+
+  // Canvia de pàgina. Si a Fitxatges havia triat ell mateix o un dia sense ruta, en tornar a les rutes es posa el d'avui.
+  function vesAOficina(pagina) {
+    vista.pagina = pagina; window.scrollTo(0, 0);
+    var cond = vista.conductor || E.conductor, dia = vista.data || E.data;   // el que ha triat, encara que no hagi arribat
+    var senseRuta = E.conductors.indexOf(cond) < 0, senseDia = E.dates.indexOf(dia) < 0 && dia !== E.avui;
+    if (pagina || !(senseRuta || senseDia)) return pinta();
+    if (senseRuta) vista.conductor = '';
+    if (senseDia) vista.data = '';
+    vista.bloc = '';
+    carrega(true);
   }
 
   function corregeix(f) {
