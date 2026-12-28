@@ -72,11 +72,10 @@
     // Un o dos aniversaris.
     var anys = remena(surten.filter(function (p) { return p !== llarga; })).slice(0, entre(1, 2));
     anys.forEach(function (p) { p.aniversari = true; });
-    // De tant en tant (1 de cada 3), el cas difícil: nom llarg + NOU + CADIRA + 🎂.
-    if (atzar(1 / 3)) {
-      anys[0].nom = NOMS_LLARGS[Math.floor(Math.random() * NOMS_LLARGS.length)];
-      anys[0].nou = anys[0].cadira = true;
-    }
+    // Sempre, el cas més difícil: nom llarg + NO + NOU + CADIRA + 🎂 (el nom no es pot tallar mai).
+    var dificil = anys[0];
+    dificil.nom = NOMS_LLARGS[Math.floor(Math.random() * NOMS_LLARGS.length)];
+    dificil.nou = dificil.cadira = true;
     var ruta = [];
     function hh(m) { return dosX(Math.floor(m / 60)) + ':' + dosX(m % 60); }
     function bloc(nomBloc, inici, llista, trajecte) {
@@ -92,6 +91,9 @@
     bloc('MATÍ', 7 * 60 + 40, primer(mati), 'Anada');
     bloc('MIGDIA', 12 * 60 + 45, tornenMigdia.concat(venenMigdia).map(function (p) { return p; }), null);
     bloc('TARDA', 16 * 60 + 40, primer(tarda), 'Tornada');
+    ruta.forEach(function (r) {
+      if (r.soci === dificil.soci) r.faltes.push({ id: 'p-dificil', soci: r.soci, nom: r.nom, trajecte: 'Tot el dia', tipus: 'Només aquest dia', motiu: 'No ho sabem', finsAl: '', marcatPer: 'OFICINA' });
+    });
     // Al migdia, els del matí tornen i els de la tarda van.
     ruta.forEach(function (r) { if (r.bloc === 'MIGDIA' && r.tipus === 'Usuari') r.trajecte = tornenMigdia.some(function (p) { return p.soci === r.soci; }) ? 'Tornada' : 'Anada'; });
     return ruta;

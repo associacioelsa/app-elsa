@@ -701,15 +701,18 @@
     var d = el(nomesMirar ? 'div' : 'button', cls);
     d.appendChild(el('span', 'h', p.hora));
     var info = el('span', 'info');
+    // El nom té tota l'amplada (mai tallat, condició de la primera versió). Les etiquetes van a la línia de sota, a la dreta.
     info.appendChild(el('b', 'n', p.nom));
-    info.appendChild(el('small', 'd', [p.centre, p.trajecte].filter(Boolean).join(' · ')));
-    d.appendChild(info);
+    var sota = el('span', 'sota');
+    sota.appendChild(el('small', 'd', [p.centre, p.trajecte].filter(Boolean).join(' · ')));
     var et = el('span', 'etqs');
     if (meves.length) et.appendChild(el('i', 'e no', textFaltaCurt(meves[0])));
     if (p.nou) et.appendChild(el('i', 'e nou', 'NOU'));
     if (p.cadira) et.appendChild(el('i', 'e cadira', 'CADIRA'));
     if (p.aniversari) et.appendChild(el('i', 'e pastis', '🎂'));
-    if (et.children.length) d.appendChild(et);
+    if (et.children.length) sota.appendChild(et);
+    info.appendChild(sota);
+    d.appendChild(info);
     if (!nomesMirar) d.addEventListener('click', function () { obrePanell(p); });
     return d;
   }
@@ -721,12 +724,18 @@
   }
 
   // Noms en una sola línia: si algun no hi cap, se li fa la lletra una mica més petita.
+  // Tots els noms de la llista amb la mateixa mida de lletra: la més gran on hi càpiguen TOTS sencers (mai amb «…»).
+  // Si un nom no hi cabés ni amb la lletra més petita, aquell passa a dues línies.
+  var MIDA_NOM = 17.5, MIDA_MIN = 13;
   function ajustaNoms() {
-    document.querySelectorAll('.p:not(.centre) .n').forEach(function (n) {
-      var mida = 17.5;
-      n.style.fontSize = mida + 'px';
-      while (n.scrollWidth > n.clientWidth && mida > 12.5) { mida -= 0.5; n.style.fontSize = mida + 'px'; }
-    });
+    var noms = [].slice.call(document.querySelectorAll('.p:not(.centre) .n'));
+    if (!noms.length) return;
+    var mida = MIDA_NOM;
+    function posa(m) { noms.forEach(function (n) { n.style.fontSize = m + 'px'; n.classList.remove('dues'); }); }
+    function algunNoCap() { return noms.some(function (n) { return n.scrollWidth > n.clientWidth + 0.5; }); }
+    posa(mida);
+    while (algunNoCap() && mida > MIDA_MIN) { mida -= 0.5; posa(mida); }
+    noms.forEach(function (n) { if (n.scrollWidth > n.clientWidth + 0.5) n.classList.add('dues'); });
   }
 
   // ───────── Fitxar ─────────
