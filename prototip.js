@@ -2,8 +2,8 @@
  * ELSA — BANC DE PROVES (prototip.html). Fa veure que és Google, però tot queda dins del mòbil
  * i s'esborra en tornar a començar. No envia res a cap lloc. Noms i centres inventats.
  *
- * L'app és la mateixa (app.js): qualsevol canvi a l'app dels conductors també surt aquí.
- * Tres tocs seguits a «Associació Elsa» (a dalt) tornen a la pantalla d'inici.
+ * L'app és la del disseny nou (app-nou.js). Hi ha l'app del conductor i la de l'oficina (a «Jo» o a «Equip»:
+ * «Prova l'app de l'oficina / del conductor»). Tres tocs seguits a la salutació (a dalt) tornen a començar.
  */
 (function () {
   'use strict';
@@ -97,50 +97,166 @@
     return ruta;
   }
 
-  // Torna a començar: conductor nou, ruta nova, cap fitxatge. A vegades, "ahir no va fitxar la sortida".
-  function reinicia() {
+  // ───────── L'estat inventat ─────────
+  // rol: 'Conductor' (l'app del conductor) o 'Oficina' (l'app de l'oficina, amb tres conductors inventats).
+  var CONDUCTORS = ['MARTA', 'PAU', 'JORDI'];
+  var OFICINA = 'OFICINA';
+
+  function diaSeguent(isoD) {
+    var p = isoD.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2], 12);
+    do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
+    return iso(d);
+  }
+  function mesDies(isoD, n) { var p = isoD.split('-'); return iso(new Date(+p[0], +p[1] - 1, +p[2] + n, 12)); }
+  function f(tipus, hora, origen) { return { id: nouId(), tipus: tipus, hora: hora, potDesfer: false, origen: origen || 'App' }; }
+  function jornadaSencera(e, p1, p2, s) { return [f('Entrada', e), f('Inici pausa', p1), f('Fi pausa', p2), f('Sortida', s)]; }
+
+  // Torna a començar: ruta nova, cap fitxatge propi. A vegades, "ahir no va fitxar la sortida".
+  function reinicia(rol) {
     var a = avui(), ant = diaAnterior(a);
     var oblit = atzar(1 / 3);
-    var fetsAnt = [
-      { id: nouId(), tipus: 'Entrada', hora: '07:32', potDesfer: false, origen: 'App' },
-      { id: nouId(), tipus: 'Inici pausa', hora: '11:05', potDesfer: false, origen: 'App' },
-      { id: nouId(), tipus: 'Fi pausa', hora: '11:35', potDesfer: false, origen: 'App' },
-    ];
-    if (!oblit) fetsAnt.push({ id: nouId(), tipus: 'Sortida', hora: '15:41', potDesfer: false, origen: 'App' });
-    S = { nom: 'PROTOTIP', avui: a, anterior: ant, fets: [], fetsAnt: fetsAnt, ajustables: oblit ? [{ data: ant, sortida: '15:41' }] : [], ruta: rutaNova() };
+    var fetsAnt = [f('Entrada', '07:32'), f('Inici pausa', '11:05'), f('Fi pausa', '11:35')];
+    if (!oblit) fetsAnt.push(f('Sortida', '15:41'));
+    S = { rol: rol || (S && S.rol) || 'Conductor', avui: a, anterior: ant, fets: [], fetsAnt: fetsAnt,
+      ajustables: oblit ? [{ data: ant, sortida: '15:41' }] : [], rutes: {}, fitx: {}, incompletes: [] };
+    S.nom = S.rol === 'Oficina' ? OFICINA : 'PROTOTIP';
+    // Dies amb ruta publicada: els 5 dies feiners anteriors, avui (si és feiner) i el següent.
+    var dates = [], d = a;
+    for (var k = 0; k < 5; k++) { d = diaAnterior(d); dates.unshift(d); }
+    var dt = new Date(); if (dt.getDay() !== 0 && dt.getDay() !== 6) dates.push(a);
+    dates.push(diaSeguent(a));
+    S.dates = dates;
+    // Fitxatges inventats dels conductors (per a l'oficina).
+    dates.filter(function (x) { return x < a; }).forEach(function (x, i) {
+      S.fitx['MARTA|' + x] = jornadaSencera('07:0' + (i % 6), '09:30', '09:55', '14:4' + (i % 6));
+      S.fitx['JORDI|' + x] = jornadaSencera('11:5' + (i % 6), '15:00', '15:20', '19:3' + (i % 6));
+      if (x !== ant) S.fitx['PAU|' + x] = jornadaSencera('07:1' + (i % 6), '11:00', '11:30', '15:0' + (i % 6));
+    });
+    // En Pau es va oblidar de fitxar la sortida el dia anterior: jornada oberta per revisar.
+    S.fitx['PAU|' + ant] = [f('Entrada', '07:14'), f('Inici pausa', '11:02'), f('Fi pausa', '11:31')];
+    S.incompletes = [{ conductor: 'PAU', data: ant, fets: S.fitx['PAU|' + ant], falten: ['Sortida'], proposta: { Sortida: '15:22' }, ajustable: true }];
+    // Avui: la Marta treballa, en Pau és en pausa i en Jordi encara no ha començat.
+    var h = new Date().getHours();
+    if (h >= 8) {
+      S.fitx['MARTA|' + a] = [f('Entrada', '07:06'), f('Inici pausa', '09:30'), f('Fi pausa', '09:52')];
+      S.fitx['PAU|' + a] = [f('Entrada', '07:11'), f('Inici pausa', araHora())];
+    }
   }
 
-  function jornadaAmbDesfer(fets) {
-    // Es pot desfer l'últim fitxatge durant 10 minuts.
-    return fets.map(function (f, k) {
-      var c = JSON.parse(JSON.stringify(f));
-      c.potDesfer = k === fets.length - 1 && f.origen === 'App' && Date.now() - (f.quan || 0) < 10 * 60000;
+  function jornadaAmbDesfer(fets, totElDia) {
+    // Es pot desfer l'últim fitxatge durant 10 minuts (l'oficina, la seva sortida, tot el dia).
+    return fets.map(function (x, k) {
+      var c = JSON.parse(JSON.stringify(x));
+      c.potDesfer = k === fets.length - 1 && x.origen === 'App' && (Date.now() - (x.quan || 0) < 10 * 60000 || (totElDia && x.tipus === 'Sortida'));
       return c;
     });
   }
 
-  function estat() {
-    if (!S || S.avui !== avui()) reinicia();
-    var r = { qui: { nom: S.nom, rol: 'Conductor' }, avui: S.avui, data: S.avui, conductor: S.nom,
+  // La ruta d'un dia i un conductor (es fa a l'atzar la primera vegada i després es guarda).
+  function rutaDe(data, cond) {
+    var k = data + '|' + cond;
+    if (!S.rutes[k]) S.rutes[k] = rutaNova();
+    return S.rutes[k];
+  }
+  function quinaRuta(ctx) {
+    if (S.rol !== 'Oficina') return rutaDe(S.avui, S.nom);
+    var e = triats(ctx);
+    return rutaDe(e.data, e.conductor);
+  }
+  function triats(ctx) {
+    ctx = ctx || {};
+    var treb = CONDUCTORS.concat(OFICINA);
+    var data = /^\d{4}-\d\d-\d\d$/.test(ctx.data || '') ? ctx.data : (S.dates.indexOf(S.avui) >= 0 ? S.avui : S.dates[S.dates.length - 1]);
+    var conductor = treb.indexOf(ctx.conductor) >= 0 ? ctx.conductor : CONDUCTORS[0];
+    return { data: data, conductor: conductor };
+  }
+  function fitxDe(cond, data) {
+    if (cond === OFICINA && data === S.avui) return S.fets;
+    return S.fitx[cond + '|' + data] || (S.fitx[cond + '|' + data] = []);
+  }
+
+  function estat(ctx) {
+    if (!S || S.avui !== avui()) reinicia(S && S.rol);
+    var r = { qui: { nom: S.nom, rol: S.rol }, avui: S.avui,
       motius: MOTIUS, motiuAmbText: 'Altres', maxText: 80, trajectes: ['Tot el dia', 'Anada', 'Tornada'],
       tipusFalta: ['Només aquest dia', 'Fins a una data', 'Fins a nou avís'], minutsJornada: 459, minutsAvis: 510,
-      jornada: { fets: jornadaAmbDesfer(S.fets) },
-      recents: S.fetsAnt.length ? [{ data: S.anterior, fets: S.fetsAnt }] : [],
-      ajustables: S.ajustables.slice() };
-    // Com a l'app de veritat: la ruta no es veu fins que s'ha començat la jornada.
-    if (!S.fets.length) { r.rutaPrevia = JSON.parse(JSON.stringify(S.ruta)); r.previaFins = '07:45'; }
-    r.ruta = S.fets.length ? JSON.parse(JSON.stringify(S.ruta)) : [];
+      jornada: { fets: jornadaAmbDesfer(S.fets, S.rol === 'Oficina') } };
+    if (S.rol === 'Oficina') {
+      var e = triats(ctx);
+      r.dates = S.dates.slice(); r.data = e.data; r.conductor = e.conductor;
+      r.conductors = CONDUCTORS.slice(); r.treballadors = CONDUCTORS.concat(OFICINA);
+      r.fitxatgesDesDel = mesDies(S.avui, -30);
+      r.ajustables = [];
+      r.incompletes = JSON.parse(JSON.stringify(S.incompletes));
+      r.jornadaVista = r.data <= S.avui ? JSON.parse(JSON.stringify(fitxDe(r.conductor, r.data))) : [];
+      r.fitxatgesAvui = CONDUCTORS.map(function (c) { return { conductor: c, fets: JSON.parse(JSON.stringify(fitxDe(c, S.avui))) }; });
+      if (S.fets.length) r.fitxatgesAvui.push({ conductor: OFICINA, fets: JSON.parse(JSON.stringify(S.fets)) });
+      r.ruta = CONDUCTORS.indexOf(r.conductor) >= 0 ? JSON.parse(JSON.stringify(rutaDe(r.data, r.conductor))) : [];
+    } else {
+      r.data = S.avui; r.conductor = S.nom;
+      r.recents = S.fetsAnt.length ? [{ data: S.anterior, fets: S.fetsAnt }] : [];
+      r.ajustables = S.ajustables.slice();
+      var ruta = rutaDe(S.avui, S.nom);
+      // Com a l'app de veritat: la ruta no es veu fins que s'ha començat la jornada.
+      if (!S.fets.length) { r.rutaPrevia = JSON.parse(JSON.stringify(ruta)); r.previaFins = '07:45'; }
+      r.ruta = S.fets.length ? JSON.parse(JSON.stringify(ruta)) : [];
+    }
+    r.temps = tempsFals();
+    r.incidencies = incidenciesFalses();
     return r;
+  }
+
+  // ───────── El temps i les incidències (inventats, amb el mateix format que enviarà Google) ─────────
+  var CELS = [['sol', 'Serè'], ['sol-nuvol', 'Poc ennuvolat'], ['nuvol', 'Ennuvolat'], ['pluja-sol', 'Ennuvolat amb ruixats'], ['pluja', 'Pluja'], ['tempesta', 'Tempesta'], ['boira', 'Boira']];
+  var celDia = null;
+  function tempsFals() {
+    if (!celDia || celDia.dia !== S.avui) {
+      celDia = { dia: S.avui, cel: CELS[entre(0, 4)], max: entre(11, 17), avis: atzar(0.5), setmana: [] };
+      for (var k = 0; k < 7; k++) { var c = k ? CELS[entre(0, 4)] : celDia.cel, mn = entre(2, 8); celDia.setmana.push({ c: c, min: mn, max: mn + entre(5, 10), pluja: /pluja|tempesta/.test(c[0]) ? entre(40, 90) : entre(0, 20) }); }
+    }
+    var ara = new Date(), h = ara.getHours(), nit = h < 8 || h >= 18;
+    var c = celDia.cel, pluja = celDia.setmana[0].pluja;
+    var demà = h >= 20, diaH = demà ? mesDies(S.avui, 1) : S.avui;
+    var hores = [];
+    for (var x = demà ? 7 : Math.max(h, 0); x <= 20; x++) {
+      var ci = x % 4 === 0 ? CELS[entre(0, 3)] : c;
+      hores.push({ hora: dosX(x), ara: !demà && x === h, cel: '', celText: ci[1], icona: ci[0], nit: x < 8 || x >= 18,
+        temp: celDia.max - Math.round(Math.abs(x - 14) / 2), mm: /pluja/.test(ci[0]) ? 0.4 : 0 });
+    }
+    return {
+      municipi: 'Girona', font: '© AEMET · dades inventades (prototip)', actualitzat: new Date(Date.now() - 50 * 60000).toISOString(),
+      ara: { hora: dosX(h), temp: celDia.max - Math.round(Math.abs(h - 14) / 2), sensacio: celDia.max - 3, cel: '', celText: c[1], icona: c[0], nit: nit,
+        humitat: 70, vent: 13, ventDir: 'N', ratxa: 24 },
+      avui: { data: S.avui, cel: '', celText: c[1], icona: c[0], max: celDia.max, min: celDia.setmana[0].min, pluja: pluja,
+        sensMax: celDia.max - 1, sensMin: 3, uv: 2, vent: 13, ventDir: 'N', ratxa: 24, mm: /pluja/.test(c[0]) ? 1.5 : 0, sortida: '08:14', posta: '17:23' },
+      trams: [{ nom: 'MATÍ', de: 7, a: 12, pluja: Math.max(0, pluja - 30), mm: 0, passat: h >= 12 },
+        { nom: 'MIGDIA', de: 12, a: 15, pluja: pluja, mm: 0, passat: h >= 15 },
+        { nom: 'TARDA', de: 15, a: 19, pluja: pluja, mm: 0.5, passat: h >= 19 }],
+      diaHores: diaH, posta: '17:23', hores: hores,
+      dies: celDia.setmana.map(function (d, k) { return { data: mesDies(S.avui, k), cel: '', celText: d.c[1], icona: d.c[0], max: d.max, min: d.min, pluja: d.pluja }; }),
+      avisos: celDia.avis ? [{ nivell: 'groc', fenomen: 'vent', text: 'Avís groc per vent', zona: 'Prelitoral de Girona',
+        des: S.avui + 'T06:00:00+01:00', fins: S.avui + 'T23:59:00+01:00' }] : [],
+    };
+  }
+  function incidenciesFalses() {
+    var a = S.avui;
+    function inc(dies, titol, hores, text) { var d = mesDies(a, dies); return { titol: titol, quan: '', des: d, fins: d, obert: false, avui: dies === 0, proper: d, hores: hores, text: text }; }
+    return { font: 'Ajuntament de Girona (inventades, prototip)', enllac: 'https://web.girona.cat/mobilitat/incidencies', actualitzat: new Date().toISOString(), hiHaAvui: true,
+      llista: [inc(0, 'Tall d\'una plaça del Barri Vell', 'de 10.30 a 14 h', 'Es tallarà la circulació per un acte.\n• Desviament pel carrer del costat.'),
+        inc(2, 'Afectació en un carrer de l\'Eixample', 'de 8 a 13 h', 'Obres a la calçada. Un sol carril de circulació.'),
+        inc(3, 'Talls per una cursa popular', '', 'Talls al llarg del recorregut durant el matí.'),
+        inc(6, 'Mercat al passeig', 'de 7 a 15 h', '')] };
   }
 
   function minuts(h) { var p = h.split(':'); return +p[0] * 60 + +p[1]; }
   function ordena(fets) { fets.sort(function (x, y) { return minuts(x.hora) - minuts(y.hora); }); }
+  function treuIncompleta(cond, data) { S.incompletes = S.incompletes.filter(function (p) { return !(p.conductor === cond && p.data === data); }); }
 
   var ACCIONS = {
-    fitxa: function (tipus, opcions) {
+    fitxa: function (ctx, tipus, opcions) {
       opcions = opcions || {};
       if (tipus === 'Entrada' && opcions.ajusta && opcions.ajusta.length && !S.fets.length) {
-        S.fetsAnt.push({ id: nouId(), tipus: 'Sortida', hora: S.ajustables[0].sortida, potDesfer: false, origen: 'Completat pel conductor' });
+        S.fetsAnt.push(f('Sortida', S.ajustables[0].sortida, 'Completat pel conductor'));
         S.ajustables = [];
       } else if (tipus === 'Entrada') S.ajustables = [];
       var hora = tipus === 'Sortida' && opcions.ajust8h && opcions.hora ? opcions.hora : araHora();
@@ -148,60 +264,77 @@
       return { ok: true };
     },
     desfesFitxatge: function () { S.fets.pop(); return { ok: true }; },
-    corregeixFitxatge: function (_c, data, id, hora, comentari) {
-      var llista = data === S.avui ? S.fets : S.fetsAnt;
-      llista.forEach(function (f) {
-        if (f.id === id) { f.hora = hora; f.modificat = true; f.comentari = comentari || ''; f.origen = 'Corregit pel conductor'; f.quan = 0; }
+    corregeixFitxatge: function (ctx, cond, data, id, hora, comentari) {
+      var llista = cond ? fitxDe(cond, data) : data === S.avui ? S.fets : S.fetsAnt;
+      if (!hora) {   // l'oficina en blanc: s'anul·la (si és una pausa, tota la pausa)
+        var x = llista.filter(function (y) { return y.id === id; })[0];
+        var k = llista.indexOf(x), parella = null;
+        if (x && x.tipus === 'Inici pausa' && llista[k + 1] && llista[k + 1].tipus === 'Fi pausa') parella = llista[k + 1];
+        if (x && x.tipus === 'Fi pausa' && llista[k - 1] && llista[k - 1].tipus === 'Inici pausa') parella = llista[k - 1];
+        [x, parella].forEach(function (y) { if (y) llista.splice(llista.indexOf(y), 1); });
+        return { ok: true };
+      }
+      llista.forEach(function (y) {
+        if (y.id === id) { y.hora = hora; y.modificat = true; y.comentari = comentari || ''; y.origen = cond ? 'Corregit per l\'oficina' : 'Corregit pel conductor'; y.quan = 0; }
       });
       ordena(llista);
       return { ok: true };
     },
-    marcaFalta: function (f) {
-      var falta = { id: nouId(), soci: f.soci, nom: f.nom, trajecte: f.trajecte, tipus: f.tipus, motiu: f.motiu === 'Altres' ? 'Altres: ' + f.altres : f.motiu,
-        finsAl: f.tipus === 'Fins a una data' ? f.finsAl : '', marcatPer: S.nom };
-      S.ruta.forEach(function (p) {
-        if (p.soci !== f.soci) return;
-        if (f.dia) p.futures.push({ id: falta.id, soci: f.soci, nom: f.nom, dia: f.dia, trajecte: f.trajecte, tipus: 'Només aquest dia', motiu: falta.motiu, marcatPer: S.nom });
+    completaJornada: function (ctx, cond, data, hores) {
+      var llista = fitxDe(cond, data);
+      Object.keys(hores).forEach(function (t) { if (hores[t]) llista.push(f(t, hores[t], 'Completat per l\'oficina')); });
+      ordena(llista); treuIncompleta(cond, data);
+      return { ok: true };
+    },
+    marcaSenseJornada: function (ctx, cond, data) { fitxDe(cond, data).push(f('No treballa', '', 'Oficina')); treuIncompleta(cond, data); return { ok: true }; },
+    marcaFalta: function (ctx, fa) {
+      var falta = { id: nouId(), soci: fa.soci, nom: fa.nom, trajecte: fa.trajecte, tipus: fa.tipus, motiu: fa.motiu === 'Altres' ? 'Altres: ' + fa.altres : fa.motiu,
+        finsAl: fa.tipus === 'Fins a una data' ? fa.finsAl : '', marcatPer: S.nom };
+      var ruta = quinaRuta(ctx);
+      ruta.forEach(function (p) {
+        if (p.soci !== fa.soci) return;
+        if (fa.dia) p.futures.push({ id: falta.id, soci: fa.soci, nom: fa.nom, dia: fa.dia, trajecte: fa.trajecte, tipus: 'Només aquest dia', motiu: falta.motiu, marcatPer: S.nom });
         else p.faltes.push(JSON.parse(JSON.stringify(falta)));
       });
-      return { ok: true, whatsapp: missatge(f) };
+      return { ok: true, whatsapp: missatge(fa, ruta) };
     },
-    anullaFalta: function (id) {
-      S.ruta.forEach(function (p) {
+    anullaFalta: function (ctx, id) {
+      quinaRuta(ctx).forEach(function (p) {
         p.faltes = p.faltes.filter(function (x) { return x.id !== id; });
         if (p.futures) p.futures = p.futures.filter(function (x) { return x.id !== id; });
       });
       return { ok: true };
     },
-    tornaAVenir: function (id, des) {
-      if (des <= S.avui) ACCIONS.anullaFalta(id);
+    tornaAVenir: function (ctx, id, des) {
+      if (des <= (S.rol === 'Oficina' ? triats(ctx).data : S.avui)) ACCIONS.anullaFalta(ctx, id);
       return { ok: true };
     },
   };
 
   // El mateix text que fa Google per al WhatsApp (sense motiu).
-  function missatge(f) {
-    var p = S.ruta.filter(function (x) { return x.soci === f.soci; })[0] || {};
-    var dia = f.dia || S.avui;
+  function missatge(fa, ruta) {
+    var p = ruta.filter(function (x) { return x.soci === fa.soci; })[0] || {};
+    var dia = fa.dia || fa.data || S.avui;
     var pp = dia.split('-'), nomDia = DIES[new Date(+pp[0], +pp[1] - 1, +pp[2], 12).getDay()];
     var quan = dia === S.avui ? 'avui' : 'el ' + nomDia + ' ' + curta(dia);
     var desDe = dia === S.avui ? 'des d\'avui' : 'des del ' + nomDia + ' ' + curta(dia);
-    var que = f.trajecte === 'Anada' ? 'no farà l\'anada al centre ' + p.centre
-      : f.trajecte === 'Tornada' ? 'no farà la tornada des del centre ' + p.centre : 'no anirà al centre ' + p.centre;
-    if (f.tipus === 'Fins a nou avís') return f.nom + ' ' + que + ' fins a nou avís (' + desDe + ').';
-    if (f.tipus === 'Fins a una data') return f.nom + ' ' + que + ' ' + desDe + ' fins al ' + curta(f.finsAl) + ' (inclòs).';
-    return f.nom + ' ' + quan + ' ' + que + '.';
+    var que = fa.trajecte === 'Anada' ? 'no farà l\'anada al centre ' + p.centre
+      : fa.trajecte === 'Tornada' ? 'no farà la tornada des del centre ' + p.centre : 'no anirà al centre ' + p.centre;
+    if (fa.tipus === 'Fins a nou avís') return fa.nom + ' ' + que + ' fins a nou avís (' + desDe + ').';
+    if (fa.tipus === 'Fins a una data') return fa.nom + ' ' + que + ' ' + desDe + ' fins al ' + curta(fa.finsAl) + ' (inclòs).';
+    return fa.nom + ' ' + quan + ' ' + que + '.';
   }
 
   // Respon com Google, amb una petita espera perquè es vegi igual que de veritat.
   function respon(valor) { return new Promise(function (r) { setTimeout(function () { r(valor); }, 250 + Math.random() * 350); }); }
 
   window.ELSA_PROTOTIP = {
-    api: function (op, args) {
-      if (op === 'estat') return respon({ ok: true, estat: estat() });
+    // ctx: el dia i el conductor triats a l'oficina (com els que l'app envia a Google).
+    api: function (op, args, ctx) {
+      if (op === 'estat') return respon({ ok: true, estat: estat(ctx) });
       if (!ACCIONS[op]) return respon({ ok: false, error: 'Al prototip no es fa' }).then(function (r) { throw new Error(r.error); });
-      var res = ACCIONS[op].apply(null, args || []);
-      return respon({ ok: true, resultat: { res: res, estat: estat() } });
+      var res = ACCIONS[op].apply(null, [ctx].concat(args || []));
+      return respon({ ok: true, resultat: { res: res, estat: estat(ctx) } });
     },
     reinicia: reinicia,
   };

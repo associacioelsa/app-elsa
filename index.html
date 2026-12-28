@@ -16,7 +16,12 @@
 <link rel="apple-touch-icon" href="icona-180.png">
 <link rel="preconnect" href="https://api.fontshare.com">
 <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estil.css">
+<script>
+// Durant la prova del disseny nou: l'oficina ja el fa servir; els conductors, encara l'antic.
+// La marca "elsa_disseny" la posa app.js quan entra l'oficina i la treu app-nou.js quan entra un conductor.
+var ELSA_DISSENY_NOU = false; try { ELSA_DISSENY_NOU = localStorage.getItem('elsa_disseny') === 'nou'; } catch (e) { /* res */ }
+document.write('<link rel="stylesheet" href="' + (ELSA_DISSENY_NOU ? 'estil-nou.css' : 'estil.css') + '">');
+</script>
 </head>
 <body>
 <div id="app"></div>
@@ -24,6 +29,6 @@
 <div id="dialeg" class="dialeg"><div class="caixa" id="caixa"></div></div>
 <div id="avis" class="avis"></div>
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script>document.write('<script src="' + (ELSA_DISSENY_NOU ? 'app-nou.js' : 'app.js') + '"><\/script>');</script>
 </body>
 </html>

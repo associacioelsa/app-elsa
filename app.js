@@ -96,10 +96,27 @@
   function carrega(primer) {
     if (primer) pintaCarregant();
     var demanat = triat();
-    return api('estat').then(function (r) { if (demanat !== triat()) return; var y = window.scrollY; E = r.estat; darreraCarrega = Date.now(); pinta(); if (!primer) window.scrollTo(0, y); }, function (e) {
+    return api('estat').then(function (r) {
+      if (demanat !== triat()) return;
+      // Durant la prova, l'oficina ja fa servir el disseny nou (app-nou.js): es posa la marca i es torna a obrir.
+      if (!PROTOTIP && r.estat.qui.rol === 'Oficina' && canviaDisseny('nou')) return;
+      var y = window.scrollY; E = r.estat; darreraCarrega = Date.now(); pinta(); if (!primer) window.scrollTo(0, y); }, function (e) {
       if (/Enllaç no vàlid/.test(e.message)) return pintaSenseClau(true);
       if (primer || !E) { pintaError(e.message); } else mostraAvis('No s\'ha pogut actualitzar. ' + e.message + '.');
     });
+  }
+
+  // Posa (o treu) la marca del disseny nou i torna a obrir la pàgina. Si el mòbil no la pot guardar, no fa res.
+  function canviaDisseny(quin) {
+    try {
+      if (quin) localStorage.setItem('elsa_disseny', quin); else localStorage.removeItem('elsa_disseny');
+      if ((localStorage.getItem('elsa_disseny') || '') !== (quin || '')) return false;
+      // Com a molt un cop per sessió (si el mòbil tingués una pàgina vella guardada, no es quedaria recarregant).
+      if (sessionStorage.getItem('elsa_recarrega')) return false;
+      sessionStorage.setItem('elsa_recarrega', '1');
+    } catch (e) { return false; }
+    location.reload();
+    return true;
   }
 
   // Fa una acció a Google. Abans, la pantalla ja s'ha canviat (resposta instantània).
