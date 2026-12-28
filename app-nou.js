@@ -11,7 +11,7 @@
  * - menú flotant de baix (Ruta, El temps, Incidències, Jo / Equip), amb la peça blava elàstica;
  * - les pestanyes del temps i de les incidències només surten si Google n'envia (camps temps i incidencies).
  *
- * Durant la prova: l'oficina ja fa servir aquest disseny; els conductors, encara l'antic (vegeu index.html).
+ * Des del 29/12/2026 el fan servir l'oficina i els conductors. L'app antiga (app.js, estil.css) queda només com a recanvi.
  */
 (function () {
   'use strict';
@@ -191,17 +191,6 @@
     var demanat = triat();
     return api('estat').then(function (r) {
       if (demanat !== triat()) return;
-      // Durant la prova, els conductors continuen amb el disseny antic (index.html tria quin fitxer carrega).
-      if (!PROTOTIP && r.estat.qui.rol !== 'Oficina') {
-        var tret = false;
-        try {
-          localStorage.removeItem('elsa_disseny'); tret = !localStorage.getItem('elsa_disseny');
-          // Com a molt un cop per sessió (si el mòbil tingués una pàgina vella guardada, no es quedaria recarregant).
-          if (sessionStorage.getItem('elsa_recarrega')) tret = false;
-          else sessionStorage.setItem('elsa_recarrega', '1');
-        } catch (e) { tret = false; }
-        if (tret) { location.reload(); return; }
-      }
       var y = window.scrollY; E = r.estat; darreraCarrega = Date.now(); pinta(); if (!primer) window.scrollTo(0, y);
       treuEntrada();
     }, function (e) {
