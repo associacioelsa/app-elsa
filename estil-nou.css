@@ -294,6 +294,36 @@ html[data-mode=fosc] .avis.bo { background: #fff; color: #0d0b4a; }
 @keyframes gira { to { transform: rotate(360deg); } }
 @keyframes cau { from { transform: translateY(-2px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(3px); opacity: 0; } }
 
+/* La targeta «Properes 24 hores» */
+html[data-mode=fosc] { --feina: rgba(255,255,255,.06); } html[data-mode=clar] { --feina: rgba(77,102,247,.07); }
+.tc.t24 { padding: 14px 0 12px; }
+.t24 h5 { margin: 0 14px 4px; }
+.t24 .resum { margin: 0 14px 10px; font-size: 14px; font-weight: 700; }
+.t24 .resum b { color: var(--pluja); }
+.tira { display: flex; overflow-x: auto; scrollbar-width: none; padding: 0 8px; }
+.tira::-webkit-scrollbar { display: none; }
+.tira .col { flex: none; width: 50px; display: flex; flex-direction: column; align-items: center; padding: 6px 0 4px; position: relative; }
+.tira .col.feina { background: var(--feina); }
+.tira .col.feina.primera { border-radius: 14px 0 0 14px; } .tira .col.feina.ultima { border-radius: 0 14px 14px 0; }
+.tira .col.feina.primera.ultima { border-radius: 14px; }
+.tira .h { font-size: 13px; font-weight: 700; color: var(--tx2); height: 18px; white-space: nowrap; }
+.tira .ara .h { color: #fff; background: var(--elsa); border-radius: 8px; padding: 0 7px; }
+.tira svg { margin: 4px 0 2px; }
+.tira .t { font-size: 15px; font-weight: 700; height: 20px; }
+.tira .nom-sol { font-size: 12px; font-weight: 700; }
+.tira .pc { font-size: 11px; font-weight: 900; color: var(--pluja); height: 15px; }
+.tira .barres { height: 64px; width: 100%; display: flex; align-items: flex-end; justify-content: center; margin-top: 2px; }
+.tira .barres i { display: block; width: 18px; border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, #7cc4ff, #2f8cff); transform-origin: bottom;
+  animation: creixV .9s cubic-bezier(.3,.9,.3,1) backwards; }
+.tira .barres i.zero { background: var(--pista); }
+@keyframes creixV { from { transform: scaleY(0); } }
+.tira .v { font-size: 11.5px; font-weight: 700; color: var(--pluja); height: 16px; margin-top: 4px; }
+.tira .col.dia { width: 34px; }
+.tira .col.dia { justify-content: center; }
+.tira .col.dia::after { content: ''; position: absolute; top: 10px; bottom: 10px; left: 50%; border-left: 1.5px dashed var(--linia); z-index: 0; }
+.tira .col.dia span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 900; letter-spacing: 1.5px; color: var(--tx2);
+  position: relative; z-index: 1; padding: 6px 2px; border-radius: 8px; background: var(--chip); backdrop-filter: blur(6px); }
+
 /* ───────── Incidències ───────── */
 .inc { display: flex; gap: 12px; width: calc(100% - 28px); margin: 12px 14px 0; padding: 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--card-b);
   box-shadow: var(--ombra); text-align: left; animation: fila .45s cubic-bezier(.2,.8,.2,1) backwards; }

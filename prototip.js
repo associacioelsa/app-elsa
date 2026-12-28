@@ -216,12 +216,13 @@
     }
     var ara = new Date(), h = ara.getHours(), nit = h < 8 || h >= 18;
     var c = celDia.cel, pluja = celDia.setmana[0].pluja;
-    var demà = h >= 20, diaH = demà ? mesDies(S.avui, 1) : S.avui;
-    var hores = [];
-    for (var x = demà ? 7 : Math.max(h, 0); x <= 20; x++) {
-      var ci = x % 4 === 0 ? CELS[entre(0, 3)] : c;
-      hores.push({ hora: dosX(x), ara: !demà && x === h, cel: '', celText: ci[1], icona: ci[0], nit: x < 8 || x >= 18,
-        temp: celDia.max - Math.round(Math.abs(x - 14) / 2), mm: /pluja/.test(ci[0]) ? 0.4 : 0 });
+    // Les properes 24 hores: plou una estona cap al vespre (de les 16 a les 21) i el % va per franges de 6 hores, com l'AEMET.
+    var diaH = S.avui, hores = [], MM = { 16: 0.2, 17: 0.6, 18: 1.4, 19: 0.9, 20: 0.3, 21: 0.1 };
+    for (var k = 0; k < 24; k++) {
+      var x = (h + k) % 24, dia = mesDies(S.avui, Math.floor((h + k) / 24)), mm = MM[x] || 0;
+      var ci = mm ? CELS[4] : x % 5 === 0 ? CELS[2] : CELS[1];
+      hores.push({ hora: dosX(x), data: dia, ara: k === 0, cel: '', celText: ci[1], icona: ci[0], nit: x < 8 || x >= 18,
+        temp: celDia.max - Math.round(Math.abs(x - 14) / 2), mm: mm, pluja: x >= 18 ? 70 : x >= 12 ? 40 : x >= 6 ? 10 : 20 });
     }
     return {
       municipi: 'Girona', font: '© AEMET · dades inventades (prototip)', actualitzat: new Date(Date.now() - 50 * 60000).toISOString(),
@@ -233,6 +234,7 @@
         { nom: 'MIGDIA', de: 12, a: 15, pluja: pluja, mm: 0, passat: h >= 15 },
         { nom: 'TARDA', de: 15, a: 19, pluja: pluja, mm: 0.5, passat: h >= 19 }],
       diaHores: diaH, posta: '17:23', hores: hores,
+      sols: [{ data: S.avui, sortida: '08:14', posta: '17:23' }, { data: mesDies(S.avui, 1), sortida: '08:14', posta: '17:24' }],
       dies: celDia.setmana.map(function (d, k) { return { data: mesDies(S.avui, k), cel: '', celText: d.c[1], icona: d.c[0], max: d.max, min: d.min, pluja: d.pluja }; }),
       avisos: celDia.avis ? [{ nivell: 'groc', fenomen: 'vent', text: 'Avís groc per vent', zona: 'Prelitoral de Girona',
         des: S.avui + 'T06:00:00+01:00', fins: S.avui + 'T23:59:00+01:00' }] : [],

@@ -990,39 +990,7 @@
       app.appendChild(c);
     });
 
-    if (T.trams && T.trams.length) {
-      var tr = el('div', 'tc'); tr.appendChild(el('h5', null, 'Pluja per trams'));
-      T.trams.forEach(function (x, i) {
-        var f = el('div', 'tram-p' + (x.passat ? ' passat' : ''));
-        var n = el('span', null, nomBonic(x.nom)); n.appendChild(el('small', null, x.de + '–' + x.a + ' h')); f.appendChild(n);
-        var b = el('span', 'bar'), bi = el('i'); bi.style.width = (x.pluja || 0) + '%'; bi.style.animationDelay = (i * 90) + 'ms'; b.appendChild(bi); f.appendChild(b);
-        f.appendChild(el('span', 'pc', x.pluja != null ? x.pluja + '%' : ''));
-        tr.appendChild(f);
-      });
-      app.appendChild(tr);
-    }
-
-    if (T.hores && T.hores.length) {
-      var hc = el('div', 'tc');
-      hc.appendChild(el('h5', null, T.diaHores && T.diaHores !== E.avui ? 'Demà, per hores' : 'Avui, per hores'));
-      var tira = el('div', 'hores');
-      T.hores.forEach(function (x) {
-        var c = el('div', 'hora' + (x.ara ? ' ara' : ''));
-        c.appendChild(el('div', null, x.ara ? 'Ara' : x.hora + ' h'));
-        c.appendChild(svg(celColor(x.icona, x.nit, 28)));
-        c.appendChild(el('div', null, x.temp != null ? x.temp + '°' : ''));
-        c.appendChild(el('span', 'pp', x.mm ? String(x.mm).replace('.', ',') + ' mm' : ''));
-        tira.appendChild(c);
-        if (T.posta && +x.hora === +T.posta.slice(0, 2)) {
-          var p = el('div', 'hora'); p.appendChild(el('div', null, T.posta));
-          p.appendChild(svg('<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 18h16" stroke="#FFC93C" stroke-width="2" stroke-linecap="round"/><path d="M7 15a5 5 0 0 1 10 0" fill="#FFC93C"/><path d="M12 6v3M9 9.5l1.5 1.5M15 9.5l-1.5 1.5" stroke="#FFC93C" stroke-width="1.6" stroke-linecap="round"/></svg>'));
-          p.appendChild(el('div', null, 'Posta'));
-          tira.appendChild(p);
-        }
-      });
-      hc.appendChild(tira);
-      app.appendChild(hc);
-    }
+    if (T.hores && T.hores.length) app.appendChild(targeta24h(T));
 
     if (T.dies && T.dies.length) {
       var dc = el('div', 'tc'); dc.appendChild(el('h5', null, 'Els propers ' + T.dies.length + ' dies'));
@@ -1063,6 +1031,75 @@
 
     var act = T.actualitzat ? new Date(T.actualitzat) : null;
     app.appendChild(el('div', 'font-t', (T.font || '© AEMET') + (act && !isNaN(act) ? ' · actualitzat a les ' + dosX(act.getHours()) + ':' + dosX(act.getMinutes()) : '')));
+  }
+
+  // «Properes 24 hores» (versió B triada per l'Albert, 28/12/2026): a cada hora, el cel, la temperatura i una barra
+  // amb els litres previstos; el % de pluja (franges de 6 h de l'AEMET) en petit a dalt, només on canvia i a partir del 30 %.
+  // El fons més clar són les hores de feina (de 7 a 19 h). Sense llegenda (decisió de l'Albert).
+  var MM_PLE = 2;   // litres en una hora que omplen tota la barra
+  function iconaSol(posta) {
+    return '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 18h16" stroke="#FFC93C" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M7 15a5 5 0 0 1 10 0" fill="#FFC93C"/><path d="' + (posta ? 'M12 6v3M9 9.5l1.5 1.5M15 9.5l-1.5 1.5' : 'M12 9V6M9 7.5l1.5-1.5M15 7.5l-1.5-1.5') +
+      '" stroke="#FFC93C" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  }
+  function litres(mm) { return String(Math.round(mm * 10) / 10).replace('.', ','); }
+  function targeta24h(T) {
+    var c = el('div', 'tc t24');
+    c.appendChild(el('h5', null, 'Properes 24 hores'));
+    // Resum: quan plou (la primera tongada) i a quina hora més.
+    var plou = T.hores.filter(function (x) { return x.mm >= 0.1; });
+    var resum = el('p', 'resum');
+    if (!plou.length) resum.textContent = 'No es preveu pluja';
+    else {
+      var i0 = T.hores.indexOf(plou[0]), i1 = i0;
+      while (T.hores[i1 + 1] && T.hores[i1 + 1].mm >= 0.1) i1++;
+      var tongada = T.hores.slice(i0, i1 + 1);   // l'hora de més pluja, dins d'aquesta mateixa tongada
+      var mes = tongada.reduce(function (m, x) { return x.mm > m.mm ? x : m; }, tongada[0]);
+      resum.appendChild(document.createTextNode('Pluja '));
+      var fi = (+T.hores[i1].hora + 1) % 24;
+      resum.appendChild(el('b', null, i0 === i1 ? 'cap a les ' + +T.hores[i0].hora + ' h' : 'de ' + +T.hores[i0].hora + ' a ' + fi + ' h'));
+      if (i1 > i0) resum.appendChild(document.createTextNode(' · més forta cap a les ' + +mes.hora + ' h'));
+    }
+    c.appendChild(resum);
+    var sols = T.sols || (T.posta ? [{ data: T.diaHores || E.avui, posta: T.posta, sortida: '' }] : []);
+    function solDe(data) { return sols.filter(function (y) { return y.data === data; })[0] || {}; }
+    var tira = el('div', 'tira'), pctAnt = null;
+    function col(feina, cls) { var d = el('div', 'col' + (feina ? ' feina' : '') + (cls ? ' ' + cls : '')); tira.appendChild(d); return d; }
+    function colSol(hora, feina, posta) {
+      var d = col(feina);
+      d.appendChild(el('span', 'h', hora.replace(/^0/, '')));
+      d.appendChild(svg(iconaSol(posta)));
+      d.appendChild(el('span', 'nom-sol', posta ? 'Posta' : 'Sortida'));
+    }
+    T.hores.forEach(function (x, i) {
+      var h = +x.hora, feina = h >= 7 && h < 19;
+      if (i > 0 && h === 0) { var dm = col(false, 'dia'); dm.appendChild(el('span', null, 'DEMÀ')); }
+      var d = col(feina, x.ara ? 'ara' : '');
+      d.appendChild(el('span', 'h', x.ara ? 'Ara' : h + ' h'));
+      d.appendChild(svg(celColor(x.icona, x.nit, 28)));
+      d.appendChild(el('span', 't', x.temp != null ? x.temp + '°' : ''));
+      var p = x.pluja;
+      d.appendChild(el('span', 'pc', p != null && p >= 30 && p !== pctAnt ? p + '%' : ''));
+      pctAnt = p;
+      var bs = el('div', 'barres'), bi = el('i', x.mm ? '' : 'zero');
+      bi.style.height = Math.max(3, Math.round(Math.min(1, (x.mm || 0) / MM_PLE) * 64)) + 'px';
+      if (animar) bi.style.animationDelay = (i * 30) + 'ms'; else bi.style.animation = 'none';
+      bs.appendChild(bi); d.appendChild(bs);
+      d.appendChild(el('span', 'v', x.mm ? litres(x.mm) + ' l' : ''));
+      // La sortida i la posta del sol, just després de l'hora en què passen.
+      var sol = solDe(x.data || T.diaHores || E.avui);
+      if (sol.sortida && +sol.sortida.slice(0, 2) === h && !x.ara) colSol(sol.sortida, feina, false);
+      if (sol.posta && +sol.posta.slice(0, 2) === h) colSol(sol.posta, feina, true);
+    });
+    // Arrodonir les puntes de cada tros de fons de feina.
+    var cols = [].slice.call(tira.children);
+    cols.forEach(function (d, k) {
+      if (!d.classList.contains('feina')) return;
+      if (!cols[k - 1] || !cols[k - 1].classList.contains('feina')) d.classList.add('primera');
+      if (!cols[k + 1] || !cols[k + 1].classList.contains('feina')) d.classList.add('ultima');
+    });
+    c.appendChild(tira);
+    return c;
   }
 
   // ───────── Incidències de trànsit (Ajuntament de Girona) ─────────
