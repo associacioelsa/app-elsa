@@ -1204,6 +1204,7 @@
   function pintaEquip() {
     app.appendChild(el('div', 'titol', 'Equip'));
     app.appendChild(el('div', 'intro', 'Fitxatges d\'avui · ' + diaSetmana(E.avui).toLowerCase()));
+    selectorAparenca(app);   // a dalt de tot, com a «Jo» dels conductors
 
     var fa = el('div', 'targeta');
     E.fitxatgesAvui.forEach(function (x, i) {
@@ -1275,7 +1276,6 @@
       app.appendChild(b);
     });
 
-    selectorAparenca(app);
     if (PROTOTIP) botonsPrototip();
   }
 
