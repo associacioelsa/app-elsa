@@ -16,8 +16,8 @@
     'ISABEL MARTÍ', 'XAVIER CODINA', 'GLÒRIA FORNS', 'SALVADOR PLA', 'MARGARIDA COLL', 'VICENÇ GIRALT',
     'LOURDES SABATER', 'ALBERT OLIVA', 'ROSER BALLESTER', 'MANEL ESTEVE', 'EULÀLIA NADAL', 'BLAI ARNAU',
     'FINA CAMPS', 'TOMÀS GASULL'];
-  var NOMS_LLARGS = ['JOSEP MARIA CASTELLVÍ-PUIGDEMASA', 'MARIA DELS ÀNGELS BARCELONETA',
-    'FRANCESC XAVIER VILADECAVALLS'];
+  // Tan llargs com el nom real més llarg de la ruta (19–20 lletres), inventats.
+  var NOMS_LLARGS = ['MARIA ÀNGELS BOSCHMA', 'MERCEDES ECHEGARAYS', 'PALMIRA ZUBIAURRETA'];
   var CENTRES = ['LES ROSES', 'EL ROURE', 'SANT NARCÍS', 'LA MIMOSA'];
   var MOTIUS = ['Visita mèdica', 'S\'ha dormit', 'Assumptes personals', 'No ha volgut', 'No ho sabem', 'Salut', 'Vacances', 'Altres'];
   var DIES = ['diumenge', 'dilluns', 'dimarts', 'dimecres', 'dijous', 'divendres', 'dissabte'];
@@ -58,7 +58,7 @@
     var surten = mati.concat(venenMigdia, extres);
     // Sempre hi ha aquest nom llarg, el primer del matí i de la tarda, per provar com hi cap tot.
     var llarga = mati[nTornenMigdia];
-    llarga.nom = 'MARIA DEL CARMEN FONTANILLES';
+    llarga.nom = 'CARME FONTANILLES';
     // Botons de mapa i telèfon: adreça d'un lloc públic i telèfons inventats (al prototip no es truca mai).
     surten.forEach(function (p, k) {
       p.adreca = 'Plaça del Vi 1, Girona';

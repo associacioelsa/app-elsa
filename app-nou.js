@@ -678,6 +678,12 @@
       llista.appendChild(fila);
     });
     if (!llista.children.length) llista.appendChild(el('div', 'buit', 'Cap parada en aquest tram.'));
+    // Una còpia amagada de les persones de TOTS els trams: serveix per triar una sola mida de lletra i una sola
+    // alçada de targeta per a tot el dia, i que no canviïn en passar de MATÍ a MIGDIA o a TARDA.
+    var mides = el('div', 'mides');
+    mides.setAttribute('aria-hidden', 'true');
+    ruta.forEach(function (p) { if (p.tipus !== 'Centre') mides.appendChild(filaParada(p, true)); });
+    llista.appendChild(mides);
     f.appendChild(llista);
     despres.push(ajustaNoms);
     return f;
@@ -736,6 +742,11 @@
     posa(mida);
     while (algunNoCap() && mida > MIDA_MIN) { mida -= 0.5; posa(mida); }
     noms.forEach(function (n) { if (n.scrollWidth > n.clientWidth + 0.5) n.classList.add('dues'); });
+    // Totes les targetes de la llista, sigui com sigui, amb la mateixa alçada (la de la més alta).
+    var files = [].slice.call(document.querySelectorAll('.p:not(.centre)'));
+    files.forEach(function (f) { f.style.minHeight = ''; });
+    var alt = files.reduce(function (m, f) { return Math.max(m, f.offsetHeight); }, 0);
+    files.forEach(function (f) { f.style.minHeight = Math.ceil(alt) + 'px'; });
   }
 
   // ───────── Fitxar ─────────
