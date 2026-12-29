@@ -813,7 +813,18 @@
       c.appendChild(el('small', null, 'Motiu: ' + f.motiu + (f.marcatPer ? ' · Marcat per ' + nomBonic(f.marcatPer) : '')));
       pa.appendChild(c);
       if (f.provisional) return;
-      pa.appendChild(boto('gran vora', function () {
+      // «Anul·la» i «Torna a venir» de costat (Albert, 29/12/2026). «Torna a venir» surt a les baixes de més d'un dia:
+      // a «Fins a nou avís» posa la data de tornada; a «Fins a una data» escurça la baixa fins al dia abans.
+      var potTornar = f.tipus === 'Fins a nou avís' || f.tipus === 'Fins a una data';
+      var d = null;
+      if (potTornar) {
+        d = el('input', 'camp'); d.type = 'date';
+        if (f.inici) d.min = isoMes(f.inici, 1);
+        if (f.tipus === 'Fins a una data' && f.finsAl) d.max = f.finsAl;
+        d.value = d.max && E.data > d.max ? d.max : d.min && E.data < d.min ? d.min : E.data;
+      }
+      var fila = el('div', 'peu dos');
+      var bAnulla = boto('gran vora', function () {
         var avis = f.tipus === 'Només aquest dia' ? 'Vols anul·lar aquesta falta?'
           : 'Anul·lar vol dir que aquesta baixa NO ha existit mai (tampoc els dies passats).\n\nSi la persona ja torna a venir, fes servir «Torna a venir».';
         pregunta(avis, 'Anul·la', 'No').then(function (si) {
@@ -821,15 +832,21 @@
           tanca();
           fes('anullaFalta', [f.id], function () { p.faltes = p.faltes.filter(function (x) { return x !== f; }); }).catch(function () {});
         });
-      }, 'Anul·la (m\'he equivocat)'));
-      if (f.tipus === 'Fins a nou avís') {
-        var d = el('input', 'camp'); d.type = 'date'; d.value = E.data;
-        pa.appendChild(el('h4', null, 'Torna a venir des del dia'));
-        pa.appendChild(d);
-        pa.appendChild(boto('gran blau', function () {
-          tanca();
-          fes('tornaAVenir', [f.id, d.value]).catch(function () {});
-        }, 'Torna a venir'));
+      });
+      bAnulla.appendChild(el('span', null, 'Anul·la'));
+      bAnulla.appendChild(el('small', null, 'm\'he equivocat'));
+      fila.appendChild(bAnulla);
+      if (potTornar) fila.appendChild(boto('gran blau', function () {
+        if (!d.value) return;
+        tanca();
+        fes('tornaAVenir', [f.id, d.value]).catch(function () {});
+      }, 'Torna a venir'));
+      pa.appendChild(fila);
+      if (potTornar) {
+        var q = el('label', 'quan-torna');
+        q.appendChild(el('span', null, 'Torna a venir des del dia'));
+        q.appendChild(d);
+        pa.appendChild(q);
       }
     });
     // Faltes ja marcades per als pròxims dies (es poden anul·lar).

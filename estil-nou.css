@@ -172,6 +172,9 @@ input.camp::-webkit-date-and-time-value { text-align: left; }
 .peu { display: flex; gap: 10px; margin-top: 22px; }
 .peu .gran { margin-top: 0; flex: 1; }
 .peu .gran.blau { flex: 2; }
+.peu.dos { margin-top: 10px; } .peu.dos .gran { margin-top: 0; padding: 13px 10px; font-size: 15.5px; } .peu.dos .gran.blau { flex: 1; } .peu.dos .gran.vora { flex-direction: column; gap: 0; line-height: 1.15; } .peu.dos .gran.vora small { font-size: 12px; font-weight: 700; color: var(--tx2); }
+.quan-torna { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--tx2); }
+.quan-torna .camp { width: auto; margin: 0; padding: 8px 10px; font-size: 15px; }
 .contacte { display: flex; gap: 8px; margin-top: 12px; }
 .contacte a { flex: 1 1 auto; min-width: 0; height: 48px; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px;
   border-radius: 14px; background: var(--chip); color: var(--acc); font-weight: 700; font-size: 15px; text-decoration: none; transition: transform .12s; }
