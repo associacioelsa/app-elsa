@@ -2,8 +2,9 @@
  * ELSA — BANC DE PROVES (prototip.html). Fa veure que és Google, però tot queda dins del mòbil
  * i s'esborra en tornar a començar. No envia res a cap lloc. Noms i centres inventats.
  *
- * L'app és la del disseny nou (app-nou.js). Hi ha l'app del conductor i la de l'oficina (a «Jo» o a «Equip»:
- * «Prova l'app de l'oficina / del conductor»). Tres tocs seguits a la salutació (a dalt) tornen a començar.
+ * L'app és la del disseny nou (app-nou.js). Hi ha l'app del conductor, la de l'oficina i la d'un conductor d'una ruta
+ * del Consorci (a «Jo» o a «Equip»: «Prova l'app…» / «Prova una ruta del Consorci»). Tres tocs seguits a la salutació
+ * (a dalt) tornen a començar. Les parades, els centres i les persones del Consorci també són inventats.
  */
 (function () {
   'use strict';
@@ -99,9 +100,43 @@
     return ruta;
   }
 
+  // ───────── Una ruta del Consorci inventada: parades fixes (llocs públics), centres i persones de mentida ─────────
+  // Matí: cada parada i, a sota, qui hi puja; al final, els centres. Tarda: el mateix al revés (qui hi baixa).
+  var PARADES_C = [
+    { nom: 'VILANOVA · PLAÇA MAJOR', m: '07:20', t: '17:55', adreca: 'Plaça del Vi 1, Girona' },
+    { nom: 'VILANOVA · ESTACIÓ', m: '07:28', t: '17:47', adreca: 'Plaça d\'Espanya, Girona' },
+    { nom: 'SANT ROC · MARQUESINA DIRECCIÓ GIRONA', m: '07:45', t: '17:30', adreca: '41.9794,2.8214' },
+    { nom: 'MASIA EL PI', m: '08:02', t: '17:12', adreca: '' },
+  ];
+  var CENTRES_C = [{ nom: 'EL ROURE', m: '08:25', t: '16:50', adreca: 'Plaça de la Independència, Girona' }, { nom: 'LES ROSES', m: '08:40', t: '16:35', adreca: 'Parc de la Devesa, Girona' }];
+  function rutaConsorci() {
+    var gent = remena(NOMS).slice(0, 8).map(function (n, k) {
+      return { soci: 'C' + (k + 1), nom: n, centre: CENTRES_C[k % 2].nom, parada: PARADES_C[[0, 0, 1, 2, 2, 2, 3, 1][k]].nom, cadira: false };
+    });
+    gent[2].nom = NOMS_LLARGS[Math.floor(Math.random() * NOMS_LLARGS.length)];
+    gent[entre(0, 7)].cadira = true;
+    var ruta = [];
+    function punt(bloc, tipus, x) {
+      ruta.push({ bloc: bloc, hora: bloc === 'MATÍ' ? x.m : x.t, tipus: tipus, soci: '', nom: x.nom, centre: tipus === 'Centre' ? x.nom : '', trajecte: '',
+        ruta: 'A0', adreca: x.adreca, missatge: (tipus === 'Centre' ? 'Ja sortim del centre ' : 'Ja sortim de ') + x.nom, faltes: [] });
+    }
+    function persones(bloc, x) {
+      gent.filter(function (g) { return g.parada === x.nom; }).forEach(function (g) {
+        ruta.push({ bloc: bloc, hora: bloc === 'MATÍ' ? x.m : x.t, tipus: 'Usuari', soci: g.soci, nom: g.nom, centre: g.centre, parada: x.nom, ruta: 'A0',
+          trajecte: bloc === 'MATÍ' ? 'Anada' : 'Tornada', faltes: [], futures: [], nou: false, cadira: g.cadira, aniversari: false });
+      });
+    }
+    PARADES_C.forEach(function (x) { punt('MATÍ', 'Parada', x); persones('MATÍ', x); });
+    CENTRES_C.forEach(function (x) { punt('MATÍ', 'Centre', x); });
+    CENTRES_C.slice().reverse().forEach(function (x) { punt('TARDA', 'Centre', x); });
+    PARADES_C.slice().reverse().forEach(function (x) { punt('TARDA', 'Parada', x); persones('TARDA', x); });
+    return ruta;
+  }
+
   // ───────── L'estat inventat ─────────
   // rol: 'Conductor' (l'app del conductor) o 'Oficina' (l'app de l'oficina, amb tres conductors inventats).
-  var CONDUCTORS = ['MARTA', 'PAU', 'JORDI'];
+  var CONDUCTORS = ['MARTA', 'PAU', 'JORDI', 'NIL'];
+  var CONSORCI = { NIL: true };   // en Nil fa una ruta del Consorci
   var OFICINA = 'OFICINA';
 
   function diaSeguent(isoD) {
@@ -119,6 +154,7 @@
     var oblit = atzar(1 / 3);
     var fetsAnt = [f('Entrada', '07:32'), f('Inici pausa', '11:05'), f('Fi pausa', '11:35')];
     if (!oblit) fetsAnt.push(f('Sortida', '15:41'));
+    // rol 'Consorci': l'app del conductor, amb una ruta del Consorci.
     S = { rol: rol || (S && S.rol) || 'Conductor', avui: a, anterior: ant, fets: [], fetsAnt: fetsAnt,
       ajustables: oblit ? [{ data: ant, sortida: '15:41' }] : [], rutes: {}, fitx: {}, incompletes: [] };
     S.nom = S.rol === 'Oficina' ? OFICINA : 'PROTOTIP';
@@ -133,6 +169,7 @@
       S.fitx['MARTA|' + x] = jornadaSencera('07:0' + (i % 6), '09:30', '09:55', '14:4' + (i % 6));
       S.fitx['JORDI|' + x] = jornadaSencera('11:5' + (i % 6), '15:00', '15:20', '19:3' + (i % 6));
       if (x !== ant) S.fitx['PAU|' + x] = jornadaSencera('07:1' + (i % 6), '11:00', '11:30', '15:0' + (i % 6));
+      S.fitx['NIL|' + x] = jornadaSencera('06:5' + (i % 6), '09:20', '15:50', '18:3' + (i % 6));   // jornada partida (Consorci)
     });
     // En Pau es va oblidar de fitxar la sortida el dia anterior: jornada oberta per revisar.
     S.fitx['PAU|' + ant] = [f('Entrada', '07:14'), f('Inici pausa', '11:02'), f('Fi pausa', '11:31')];
@@ -157,9 +194,10 @@
   // La ruta d'un dia i un conductor (es fa a l'atzar la primera vegada i després es guarda).
   function rutaDe(data, cond) {
     var k = data + '|' + cond;
-    if (!S.rutes[k]) S.rutes[k] = rutaNova();
+    if (!S.rutes[k]) S.rutes[k] = esConsorci(cond) ? rutaConsorci() : rutaNova();
     return S.rutes[k];
   }
+  function esConsorci(cond) { return CONSORCI[cond] || (cond === S.nom && S.rol === 'Consorci'); }
   function quinaRuta(ctx) {
     if (S.rol !== 'Oficina') return rutaDe(S.avui, S.nom);
     var e = triats(ctx);
@@ -179,7 +217,7 @@
 
   function estat(ctx) {
     if (!S || S.avui !== avui()) reinicia(S && S.rol);
-    var r = { qui: { nom: S.nom, rol: S.rol }, avui: S.avui,
+    var r = { qui: { nom: S.nom, rol: S.rol === 'Oficina' ? 'Oficina' : 'Conductor' }, avui: S.avui,
       motius: MOTIUS, motiuAmbText: 'Altres', maxText: 80, trajectes: ['Tot el dia', 'Anada', 'Tornada'],
       tipusFalta: ['Només aquest dia', 'Fins a una data', 'Fins a nou avís'], minutsJornada: 459, minutsAvis: 510,
       jornada: { fets: jornadaAmbDesfer(S.fets, S.rol === 'Oficina') } };
@@ -203,6 +241,9 @@
       if (!S.fets.length) { r.rutaPrevia = JSON.parse(JSON.stringify(ruta)); r.previaFins = '07:45'; }
       r.ruta = S.fets.length ? JSON.parse(JSON.stringify(ruta)) : [];
     }
+    // Com Google: ruta del Consorci → només matí i tarda, i les targetes de parada i de centre.
+    r.consorci = !!esConsorci(r.conductor);
+    r.blocs = r.consorci ? ['MATÍ', 'TARDA'] : ['MATÍ', 'MIGDIA', 'TARDA'];
     r.temps = tempsFals();
     r.incidencies = incidenciesFalses();
     return r;

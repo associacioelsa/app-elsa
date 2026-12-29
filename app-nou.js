@@ -12,6 +12,11 @@
  * - les pestanyes del temps i de les incidències només surten si Google n'envia (camps temps i incidencies).
  *
  * Des del 29/12/2026 el fan servir l'oficina i els conductors. L'app antiga (app.js, estil.css) queda només com a recanvi.
+ *
+ * Rutes del Consorci Gironès-Salt (des del gener de 2027): si Google envia consorci = true, la ruta té només MATÍ i TARDA
+ * (camp blocs) i, a més de les persones, targetes de PARADA i de CENTRE d'un altre color. Tocant-les surten els botons
+ * Mapa i WhatsApp («Ja sortim de…»: el conductor tria el grup). Les faltes es marquen igual (a Google van a part:
+ * només són per a estadística).
  */
 (function () {
   'use strict';
@@ -124,6 +129,7 @@
     jo: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     equip: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a6.5 6.5 0 0 0-3-5.5"/>',
     mapa: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    wa: '<path d="M3.5 20.5l1.3-4A8.5 8.5 0 1 1 8 19.6z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.4-2-1-1 .8a4 4 0 0 1-2.1-2.1l.8-1-1-2z"/>',
     tel: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
   };
   // El cel en línia, per al menú de baix (sense colors, com va demanar l'Albert).
@@ -530,8 +536,11 @@
     var h = el('h5'); h.appendChild(el('span', null, 'Banc de proves')); t.appendChild(h);
     var f = el('div', 'fila-botons');
     var ofi = E.qui.rol === 'Oficina';
-    f.appendChild(boto('petit', function () { reiniciaPrototip(ofi ? 'Conductor' : 'Oficina'); }, ofi ? 'Prova l\'app del conductor' : 'Prova l\'app de l\'oficina'));
-    f.appendChild(boto('petit', function () { reiniciaPrototip(E.qui.rol); }, 'Torna a començar'));
+    var cons = !ofi && !!E.consorci;
+    if (ofi || cons) f.appendChild(boto('petit', function () { reiniciaPrototip('Conductor'); }, 'Prova l\'app del conductor'));
+    if (!ofi) f.appendChild(boto('petit', function () { reiniciaPrototip('Oficina'); }, 'Prova l\'app de l\'oficina'));
+    if (!cons) f.appendChild(boto('petit', function () { reiniciaPrototip('Consorci'); }, 'Prova una ruta del Consorci'));
+    f.appendChild(boto('petit', function () { reiniciaPrototip(cons ? 'Consorci' : E.qui.rol); }, 'Torna a començar'));
     t.appendChild(f);
     app.appendChild(t);
   }
@@ -628,12 +637,20 @@
   }
 
   // ───────── Ruta (pestanyes MATÍ / MIGDIA / TARDA) ─────────
+  // Els trams de la ruta: MATÍ, MIGDIA i TARDA (Elsa) o només MATÍ i TARDA (Consorci, si Google ho diu).
+  function blocsRuta() { return E.blocs && E.blocs.length ? E.blocs : BLOCS; }
   function blocPerDefecte(compte) {
-    var m = araMin(), b = m < 12 * 60 ? 'MATÍ' : m < 15 * 60 + 30 ? 'MIGDIA' : 'TARDA';
-    if (E.data !== E.avui) b = 'MATÍ';
+    var m = araMin(), blocs = blocsRuta();
+    var b = m < 12 * 60 ? 'MATÍ' : m < 15 * 60 + 30 ? 'MIGDIA' : 'TARDA';
+    if (blocs.indexOf(b) < 0) b = m < 13 * 60 ? blocs[0] : blocs[blocs.length - 1];   // Consorci: sense migdia
+    if (E.data !== E.avui) b = blocs[0];
     if (compte[b]) return b;
-    return BLOCS.filter(function (x) { return compte[x]; })[0] || b;
+    return blocs.filter(function (x) { return compte[x]; })[0] || b;
   }
+  // Una persona de la ruta (no un centre ni una parada).
+  function esPersona(p) { return p.tipus !== 'Centre' && p.tipus !== 'Parada'; }
+  // Parada o centre del Consorci: targeta de color amb Mapa i WhatsApp. Els centres d'Elsa continuen com abans (una ratlla).
+  function esPunt(p) { return p.tipus === 'Parada' || (p.tipus === 'Centre' && !!(p.missatge || p.adreca)); }
 
   // ruta: la del dia (E.ruta) o la de consulta d'abans de fitxar. nomesMirar: tocar una persona no fa res.
   function fullRuta(ruta, nomesMirar) {
@@ -644,13 +661,20 @@
       return f;
     }
     if (!ruta.length) { f.appendChild(el('div', 'buit', 'No hi ha cap ruta publicada per a aquest dia. Avisa l\'oficina.')); return f; }
-    var compte = {};
-    BLOCS.forEach(function (b) { compte[b] = 0; });
-    ruta.forEach(function (p) { if (p.tipus !== 'Centre' && compte[p.bloc] != null) compte[p.bloc]++; });
-    if (!vista.bloc || vista.dataBloc !== E.data) { vista.bloc = blocPerDefecte(compte); vista.dataBloc = E.data; }
+    var compte = {}, blocs = blocsRuta();
+    blocs.forEach(function (b) { compte[b] = 0; });
+    ruta.forEach(function (p) { if (esPersona(p) && compte[p.bloc] != null) compte[p.bloc]++; });
+    // Quantes persones pugen (matí) o baixen (tarda) a cada parada: les que van després, fins a la parada següent.
+    var punt = null;
+    ruta.forEach(function (p) {
+      if (esPunt(p)) { punt = p; p.persones = 0; }
+      else if (p.tipus === 'Centre') punt = null;
+      else if (punt && punt.bloc === p.bloc) punt.persones++;
+    });
+    if (!vista.bloc || vista.dataBloc !== E.data || blocs.indexOf(vista.bloc) < 0) { vista.bloc = blocPerDefecte(compte); vista.dataBloc = E.data; }
     var pt = el('div', 'tabs'), peca = el('i', 'peca');
     pt.appendChild(peca);
-    BLOCS.forEach(function (b) {
+    blocs.forEach(function (b) {
       var t = boto(b === vista.bloc ? 'si' : '', function () {
         if (b === vista.bloc) return;
         blocVell = vista.bloc; vista.bloc = b; animar = true; vibra(15);
@@ -682,7 +706,7 @@
     // alçada de targeta per a tot el dia, i que no canviïn en passar de MATÍ a MIGDIA o a TARDA.
     var mides = el('div', 'mides');
     mides.setAttribute('aria-hidden', 'true');
-    ruta.forEach(function (p) { if (p.tipus !== 'Centre') mides.appendChild(filaParada(p, true)); });
+    ruta.forEach(function (p) { if (esPersona(p)) mides.appendChild(filaParada(p, true)); });
     llista.appendChild(mides);
     f.appendChild(llista);
     despres.push(ajustaNoms);
@@ -695,6 +719,7 @@
   }
 
   function filaParada(p, nomesMirar) {
+    if (esPunt(p)) return filaPunt(p, nomesMirar);
     if (p.tipus === 'Centre') {
       var c = el('div', 'p centre');
       c.appendChild(el('span', 'h', p.hora));
@@ -723,6 +748,26 @@
     return d;
   }
 
+  // Targeta d'una parada o d'un centre del Consorci: un altre color, i tocant-la, Mapa i WhatsApp.
+  function filaPunt(p, nomesMirar) {
+    var centre = p.tipus === 'Centre';
+    var d = el(nomesMirar ? 'div' : 'button', 'p punt' + (centre ? ' es-centre' : ''));
+    d.appendChild(el('span', 'h', p.hora));
+    var info = el('span', 'info');
+    info.appendChild(el('b', 'n', p.nom));
+    var sota = el('span', 'sota');
+    var n = p.persones || 0, puja = p.bloc === 'MATÍ';
+    sota.appendChild(el('small', 'd', centre ? 'Centre' : 'Parada' + (n ? ' · ' + (puja ? (n === 1 ? 'puja 1' : 'pugen ' + n) : (n === 1 ? 'baixa 1' : 'baixen ' + n)) : '')));
+    info.appendChild(sota);
+    d.appendChild(info);
+    var ics = el('span', 'ics');
+    if (p.adreca) ics.appendChild(svg(ic(IC.mapa, 18)));
+    if (p.missatge) ics.appendChild(svg(ic(IC.wa, 18)));
+    d.appendChild(ics);
+    if (!nomesMirar) d.addEventListener('click', function () { obrePunt(p); });
+    return d;
+  }
+
   function textFaltaCurt(f) {
     if (f.tipus === 'Fins a una data') return 'BAIXA ' + curta(f.finsAl);
     if (f.tipus === 'Fins a nou avís') return 'BAIXA';
@@ -734,7 +779,7 @@
   // Si un nom no hi cabés ni amb la lletra més petita, aquell passa a dues línies.
   var MIDA_NOM = 17.5, MIDA_MIN = 13;
   function ajustaNoms() {
-    var noms = [].slice.call(document.querySelectorAll('.p:not(.centre) .n'));
+    var noms = [].slice.call(document.querySelectorAll('.p:not(.centre):not(.punt) .n'));
     if (!noms.length) return;
     var mida = MIDA_NOM;
     function posa(m) { noms.forEach(function (n) { n.style.fontSize = m + 'px'; n.classList.remove('dues'); }); }
@@ -743,7 +788,7 @@
     while (algunNoCap() && mida > MIDA_MIN) { mida -= 0.5; posa(mida); }
     noms.forEach(function (n) { if (n.scrollWidth > n.clientWidth + 0.5) n.classList.add('dues'); });
     // Totes les targetes de la llista, sigui com sigui, amb la mateixa alçada (la de la més alta).
-    var files = [].slice.call(document.querySelectorAll('.p:not(.centre)'));
+    var files = [].slice.call(document.querySelectorAll('.p:not(.centre):not(.punt)'));
     files.forEach(function (f) { f.style.minHeight = ''; });
     var alt = files.reduce(function (m, f) { return Math.max(m, f.offsetHeight); }, 0);
     files.forEach(function (f) { f.style.minHeight = Math.ceil(alt) + 'px'; });
@@ -868,6 +913,35 @@
     for (var mida = 24; titol.scrollWidth > titol.clientWidth && mida > 14; ) { mida -= 0.5; titol.style.fontSize = mida + 'px'; }
   }
 
+  // Panell d'una parada o d'un centre del Consorci: Mapa i el missatge ja escrit per al WhatsApp (el conductor tria el grup).
+  function obrePunt(p) {
+    var pa = document.getElementById('panell'); pa.innerHTML = ''; pa.scrollTop = 0;
+    var titol = el('h3', 'nom-panell', p.nom);
+    pa.appendChild(titol);
+    pa.appendChild(el('div', 'sub', [p.tipus === 'Centre' ? 'Centre' : 'Parada', NOMS_BLOC[p.bloc], p.hora].filter(Boolean).join(' · ')));
+    if (p.adreca) {
+      var g = el('div', 'contacte');
+      var m = el('a'); m.href = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.adreca);
+      m.target = '_blank'; m.rel = 'noopener noreferrer'; m.setAttribute('aria-label', 'Obre Google Maps');
+      m.appendChild(svg(ic(IC.mapa, 19))); m.appendChild(el('span', null, 'Mapa'));
+      g.appendChild(m);
+      pa.appendChild(g);
+    }
+    if (p.missatge) {
+      pa.appendChild(el('h4', null, 'Missatge per al grup'));
+      pa.appendChild(el('div', 'missatge', p.missatge));
+      var a = el('a', 'gran verd wa');
+      a.appendChild(svg(ic(IC.wa, 20))); a.appendChild(el('span', null, 'Envia-ho al WhatsApp'));
+      a.href = 'https://wa.me/?text=' + encodeURIComponent(p.missatge); a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.addEventListener('click', function () { vibra(30); });
+      pa.appendChild(a);
+      pa.appendChild(el('div', 'sub peu-wa', 'S\'obre el WhatsApp: tria el grup i envia.'));
+    }
+    pa.appendChild(boto('gran gris', tanca, 'Tanca'));
+    document.getElementById('capa').classList.add('oberta');
+    for (var mida = 24; titol.scrollWidth > titol.clientWidth && mida > 14; ) { mida -= 0.5; titol.style.fontSize = mida + 'px'; }
+  }
+
   // Botons "Mapa" i telèfons (sense escriure l'adreça ni el número). Només surten si la parada porta aquestes dades
   // (vistiplau de protecció de dades confirmat per l'Albert, 19/12/2026).
   function botonsContacte(p) {
@@ -988,7 +1062,7 @@
     r.appendChild(svg('<svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'));
     ok.appendChild(r); ok.appendChild(el('span', null, 'Falta desada'));
     pa.appendChild(ok);
-    pa.appendChild(el('h4', null, 'Missatge per al grup d\'Elsa'));
+    pa.appendChild(el('h4', null, E.consorci ? 'Missatge per al grup' : 'Missatge per al grup d\'Elsa'));
     pa.appendChild(el('div', 'missatge', text));
     var a = el('a', 'gran verd', 'Envia-ho al WhatsApp');
     a.href = 'https://wa.me/?text=' + encodeURIComponent(text); a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -1269,8 +1343,8 @@
     app.appendChild(tiraDies());
     app.appendChild(xipsConductors());
     var usuaris = 0, faltes = 0;
-    E.ruta.forEach(function (p) { if (p.tipus !== 'Centre') { usuaris++; if (faltesFila(p).length) faltes++; } });
-    if (E.ruta.length) app.appendChild(el('div', 'resum-of', faltes + (faltes === 1 ? ' falta' : ' faltes') + ' · ' + usuaris + ' parades · toca una persona per marcar una falta'));
+    E.ruta.forEach(function (p) { if (esPersona(p)) { usuaris++; if (faltesFila(p).length) faltes++; } });
+    if (E.ruta.length) app.appendChild(el('div', 'resum-of', faltes + (faltes === 1 ? ' falta' : ' faltes') + ' · ' + usuaris + (E.consorci ? ' persones' : ' parades') + ' · toca una persona per marcar una falta'));
     app.appendChild(fullRuta());
   }
 

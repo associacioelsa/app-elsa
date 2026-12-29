@@ -124,6 +124,18 @@ html[data-mode=fosc] { --dalt: #000046; } html[data-mode=clar] { --dalt: #dfe2fb
 .p.centre .n { font-size: 13px; font-weight: 700; letter-spacing: .5px; }
 .p.centre .fl { flex: 1; height: 1.5px; background: var(--tx2); opacity: .45; position: relative; max-width: 70px; }
 .p.centre .fl::after { content: ''; position: absolute; right: -1px; top: -4px; border-left: 7px solid var(--tx2); border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+/* Rutes del Consorci: parades (verd aigua) i centres (blau), amb Mapa i WhatsApp. Els colors no es confonen amb NO, NOU ni CADIRA. */
+html[data-mode=fosc] { --par-bg: rgba(38,208,190,.14); --par-b: rgba(38,208,190,.45); --par-tx: #7ff0e2; --cen-bg: rgba(120,150,255,.24); --cen-b: rgba(150,175,255,.6); --cen-tx: #b9c6ff; }
+html[data-mode=clar] { --par-bg: #def7f3; --par-b: #6fd2c5; --par-tx: #00756a; --cen-bg: #e3e8ff; --cen-b: #9fb0f5; --cen-tx: #2a3fb8; }
+.p.punt { background: var(--par-bg); border: 1.5px solid var(--par-b); border-left-width: 6px; padding-top: 10px; padding-bottom: 10px; }
+.p.punt .n { color: var(--par-tx); font-size: 16px; letter-spacing: .2px; white-space: normal; }
+.p.punt .d { color: var(--par-tx); opacity: .85; }
+.p.punt .sota { min-height: 0; }
+.p.punt.es-centre { background: var(--cen-bg); border-color: var(--cen-b); }
+.p.punt.es-centre .n, .p.punt.es-centre .d, .p.punt.es-centre .ics { color: var(--cen-tx); }
+.p.punt .ics { display: flex; gap: 8px; flex: none; color: var(--par-tx); opacity: .9; }
+.gran.wa svg { flex: none; }
+.panell .sub.peu-wa { text-align: center; font-size: 13px; margin-top: 8px; }
 .buit { padding: 34px 24px; text-align: center; color: var(--tx2); font-weight: 500; }
 .sk { background: linear-gradient(90deg, var(--chip) 25%, var(--card-b) 50%, var(--chip) 75%); background-size: 200% 100%; animation: brilla 1.3s infinite linear; border-radius: 14px; }
 @keyframes brilla { from { background-position: 200% 0; } to { background-position: -200% 0; } }
